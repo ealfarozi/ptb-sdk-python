@@ -1,0 +1,63 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ptb-sdk"  # PROPOSED NAME - not published until approved
+dynamic = ["version"]
+description = "Official Python SDK for the PTB Public API: Indonesia Stock Exchange (IDX/BEI) data & analytics, REST + WebSocket"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.9"
+authors = [{ name = "PTB (Paper to Billion)" }]
+keywords = ["idx", "bei", "indonesia", "stock", "market-data", "order-flow", "ptb"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Financial and Insurance Industry",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Topic :: Office/Business :: Financial :: Investment",
+  "Typing :: Typed",
+]
+dependencies = [
+  "httpx>=0.25,<1",
+  "websockets>=14,<16",
+  "typing_extensions>=4.5; python_version<'3.11'",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.6", "mypy>=1.10", "build>=1.2"]
+
+[project.urls]
+Homepage = "https://developers.papertobillion.com"
+Source = "https://github.com/ealfarozi/ptb-sdk-python"
+Issues = "https://github.com/ealfarozi/ptb-sdk-python/issues"
+
+[tool.hatch.version]
+path = "src/ptb_sdk/_version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ptb_sdk"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "spec", "scripts", "tests", "examples", "README.md", "LICENSE", "CHANGELOG.md"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 140
+target-version = "py39"
+extend-exclude = ["src/ptb_sdk/_endpoints.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["UP006", "UP007", "UP035", "UP045", "B904", "E501", "E741"]
+
+[tool.mypy]
+python_version = "3.9"
+strict = false
+ignore_missing_imports = true
