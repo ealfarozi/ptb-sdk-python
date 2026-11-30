@@ -23,6 +23,7 @@ classifiers = [
 ]
 dependencies = [
   "httpx>=0.25,<1",
+  "anyio>=4.14.2; python_version>='3.10'",  # transitive via httpx; floor excludes known CVEs (no fixed release for 3.9)
   "websockets>=14,<16",
   "typing_extensions>=4.5; python_version<'3.11'",
 ]
