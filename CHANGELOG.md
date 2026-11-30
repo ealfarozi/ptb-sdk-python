@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+- Security: require `anyio>=4.14.2` on Python 3.10+ (transitive via httpx) to exclude known CVEs.
+
 ## 0.1.0 (unreleased)
 
 - First version, generated from the PTB Public API contract (OpenAPI 1.0.0, AsyncAPI 1.0.0).
