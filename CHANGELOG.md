@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+Synced with the current PTB Public API contract (68 operations).
+
+- Breaking: removed `market.extreme_results`, `brokers.inventory`, `screeners.broker`. The API never served them (404); they are not part of the public API.
+- New `board` parameter on market and per-stock foreign flow: `RG` (default), `NG` or `ALL` (RG + NG, matches the web's daily net).
+  Broker endpoints accept `board=RG` only and report `meta.board`.
+- `market.foreign-flow` now documents `today`/`weekly`/`monthly`/`period` objects with `net_regular` and `net_nego`.
+- Updated response fields for `account.usage`, `market.flow`, `market.action`, `market.premarket-auction`,
+  `market.scripless/top` (limit max 100) and `indices.activity`; contract updates for `market.bubbles` (`date`),
+  `market.net-flow` and `stocks.book-events`.
+
 ## 0.1.1
 
 - Security: require `anyio>=4.14.2` on Python 3.10+ (transitive via httpx) to exclude known CVEs.

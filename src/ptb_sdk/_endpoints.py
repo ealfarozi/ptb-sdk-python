@@ -33,8 +33,11 @@ class AccountUsageDataItem(TypedDict, total=False):
     at: str  # Waktu
     key_id: str  # Key yang dipakai
     path: str  # Endpoint/channel
+    channel: str  # rest|ws
     status: int  # Kode HTTP
     credits: int  # Kredit dipotong
+    cache_hit: bool  # Dari cache
+    duration_ms: int  # Durasi (ms)
     rule: str  # Aturan tagihan
 
 class QuotaEstimateData(TypedDict, total=False):
@@ -104,41 +107,24 @@ class MarketMoversData(TypedDict, total=False):
     gainers: List[Dict[str, Any]]  # Baris seperti most-active
     losers: List[Dict[str, Any]]
 
-class MarketBubblesData(TypedDict, total=False):
-    code: str
-    last: float
-    ref: float  # Harga acuan jendela
-    change_pct: float
-    value: float
-    volume_lots: int
-    freq: int  # Hanya 1D
-    vwap: float
-    delta_value: float  # Agresi bersih (Rp)
-    aggressive_value: float
-    rvol: float  # Volume relatif
-    as_of: str
-    phase: str  # PRE_OPEN|OPEN|BREAK|CLOSED
+class MarketBubblesDataItem(TypedDict, total=False):
+    as_of: str  # Akhir jendela
+    phase: str  # pre_open|open|break|closed
+    window: str
+    unavailable: str  # Alasan bila jendela belum punya nilai
 
 class MarketNetFlowDataItem(TypedDict, total=False):
-    code: str
-    haka_value: float  # Nilai beli agresif (Rp)
-    haki_value: float  # Nilai jual agresif (Rp)
-    net_value: float  # HAKA − HAKI
-    auction_value: float  # Nilai lelang
-    big_buy_count: int  # Jumlah Big Trade beli ≥ p99
-    big_sell_count: int  # Jumlah Big Trade jual ≥ p99
-    p99_value: float  # Ambang Big Trade p99 (Rp)
-    last: float
-    change_pct: float
-    last_trade_at: str
+    as_of: str
+    phase: str  # pre_open|open|break|closed
 
 class MarketForeignFlowData(TypedDict, total=False):
-    today: Dict[str, Any]  # Net asing hari ini (Rp)
-    weekly: Dict[str, Any]
-    monthly: Dict[str, Any]
-    history: List[Dict[str, Any]]  # {date, net_value} terbaru dulu
-    top_accumulation: List[Dict[str, Any]]  # {code,name,price,change,value}
-    top_distribution: List[Dict[str, Any]]
+    today: Dict[str, Any]  # Sesi terakhir di rentang: {date, net_value, net_regular, net_nego} (Rp)
+    weekly: Dict[str, Any]  # {days, net_value}: 5 sesi terakhir
+    monthly: Dict[str, Any]  # {days, net_value}: 20 sesi terakhir
+    period: Dict[str, Any]  # {days, net_value}: seluruh rentang
+    history: List[Dict[str, Any]]  # {date, net_value, net_regular, net_nego} terbaru dulu
+    top_accumulation: List[Dict[str, Any]]  # {code, name, price, change_pct, value}: net beli asing RG per saham di rentang
+    top_distribution: List[Dict[str, Any]]  # Sama, net jual (value positif)
 
 class MarketForeignFlowStocksDataItem(TypedDict, total=False):
     code: str
@@ -150,25 +136,28 @@ class MarketForeignFlowStocksDataItem(TypedDict, total=False):
 
 class MarketFlowData(TypedDict, total=False):
     aggression_net: float  # Σ HAKA − Σ HAKI anggota IHSG (Rp)
-    foreign_today: float
-    foreign_week: float
-    foreign_month: float
+    haka_value: float  # Σ HAKA (Rp)
+    haki_value: float  # Σ HAKI (Rp)
+    universe: str  # ihsg|market
+    foreign_today: Dict[str, Any]  # {date, net_value, net_regular, net_nego}
+    foreign_week: float  # 5 sesi
+    foreign_month: float  # 20 sesi
     foreign_history: List[Dict[str, Any]]  # 20 hari
     top_accumulation: List[Dict[str, Any]]
     top_distribution: List[Dict[str, Any]]
 
 class MarketActionData(TypedDict, total=False):
+    interval: str
     bars: List[Dict[str, Any]]  # {time, ihsg, up, down, unchanged, breadth, aggression_pct}
 
-class MarketExtremeResultsData(TypedDict, total=False):
-    days: List[Dict[str, Any]]  # {date, weekday, trading, symbols[]}
-
 class MarketPremarketAuctionData(TypedDict, total=False):
-    code: str
-    iep: float  # Harga indikatif
-    iev_lots: int  # Volume indikatif
-    change_pct: float  # vs prev
-    value: float
+    date: str
+    slot: str  # HH:MM
+    status: str
+    as_of: str
+    highest_iep_gap: List[Dict[str, Any]]  # {rank, code, prev, iep, iev_lots, change_pct, value}
+    lower_iep_gap: List[Dict[str, Any]]  # Sama
+    largest_auction_value: List[Dict[str, Any]]  # Sama
 
 class MarketScriplessDataItem(TypedDict, total=False):
     id: str
@@ -184,6 +173,11 @@ class MarketScriplessDataItem(TypedDict, total=False):
 class MarketScriplessTopData(TypedDict, total=False):
     code: str
     value: float  # Nilai metrik
+    event_date: str  # Tanggal event (frequency: terakhir)
+    new_scripless_lots: int  # Lot (frequency: total)
+    event_count: int  # Hanya metric=frequency
+    pct_outstanding: float
+    estimated_value: float  # Rp
 
 class IndicesData(TypedDict, total=False):
     code: str
@@ -212,8 +206,9 @@ class IndicesCodeDataItem(TypedDict, total=False):
 class IndicesActivityData(TypedDict, total=False):
     code: str
     last: float
+    prev: float
     change_pct: float
-    intraday: List[Dict[str, Any]]  # {time, close}
+    intraday: List[Dict[str, Any]]  # {time, close} per menit
 
 class IndicesIhsgFlowDataItem(TypedDict, total=False):
     time: str
@@ -428,15 +423,6 @@ class StocksSymbolBigTradesDataItem(TypedDict, total=False):
     broker: str  # Hanya sesi selesai
     percentiles: Dict[str, Any]  # p80..p99 (di meta)
 
-class StocksSymbolBookEventsDataItem(TypedDict, total=False):
-    time: str
-    kind: str
-    side: str
-    price: float
-    lots_from: int
-    lots_to: int
-    wall: bool
-
 class StocksSymbolVolumeProfileDataItem(TypedDict, total=False):
     poc: float
     vah: float
@@ -486,11 +472,6 @@ class StocksSymbolBrokersQuadrantData(TypedDict, total=False):
     price: float  # Harga acuan
     brokers: List[Dict[str, Any]]  # {broker, net_value, avg_price, distance_pct, group}
 
-class BrokersInventoryDataItem(TypedDict, total=False):
-    symbol: str
-    broker: str
-    points: List[Dict[str, Any]]  # {date, value}
-
 class BrokersCodeActivityDataItem(TypedDict, total=False):
     symbol: str
     buy_value: float
@@ -507,18 +488,6 @@ class BrokersCodeStalkerDataItem(TypedDict, total=False):
 
 class BrokersCodeQuadrantData(TypedDict, total=False):
     symbols: List[Dict[str, Any]]  # {symbol, net_value, avg_price, price, distance_pct}
-
-class ScreenersBrokerDataItem(TypedDict, total=False):
-    symbol: str
-    days: int
-    status: str
-    best_broker: str
-    best_broker_foreign: bool
-    best_broker_relative_value: float
-    total_buy: float
-    total_sell: float
-    total_diff: float
-    brokers: List[Dict[str, Any]]
 
 class RadarMarketData(TypedDict, total=False):
     code: str
@@ -734,15 +703,20 @@ class MarketAPI:
         params: Dict[str, Any] = {"date": date, "type": type, "min_value": min_value, "limit": limit, "fields": fields}
         return self._t.request("GET", "/market/movers", params, if_none_match=if_none_match)
 
-    def bubbles(self, *, window: Optional[Literal["1s", "5s", "10s", "30s", "1m", "3m", "5m", "15m", "30m", "1H", "1D", "5D", "20D"]] = None, sector: Optional[str] = None, min_value: Optional[float] = None, limit: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketBubblesData]:
+    def bubbles(self, *, date: Optional[str] = None, window: Optional[Literal["1s", "5s", "10s", "30s", "1m", "3m", "5m", "15m", "30m", "1H", "1D", "5D", "20D"]] = None, symbols: Optional[str] = None, sort: Optional[Literal["value", "change_pct", "delta_value", "delta_pct", "rvol", "symbol"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[MarketBubblesDataItem]]:
         """GET /market/bubbles — Peta aliran dana (bubbles)
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"window": window, "sector": sector, "min_value": min_value, "limit": limit, "fields": fields}
+        params: Dict[str, Any] = {"date": date, "window": window, "symbols": symbols, "sort": sort, "order": order, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", "/market/bubbles", params, if_none_match=if_none_match)
 
-    def net_flow(self, *, date: Optional[str] = None, symbols: Optional[str] = None, sort: Optional[Literal["net", "haka", "haki", "big_net", "value", "change_pct"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[MarketNetFlowDataItem]]:
+    def bubbles_iter(self, *, date: Optional[str] = None, window: Optional[Literal["1s", "5s", "10s", "30s", "1m", "3m", "5m", "15m", "30m", "1H", "1D", "5D", "20D"]] = None, symbols: Optional[str] = None, sort: Optional[Literal["value", "change_pct", "delta_value", "delta_pct", "rvol", "symbol"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[MarketBubblesDataItem]:
+        """Iterate every row of :meth:`bubbles` across all pages (1 Kredit per page)."""
+        params: Dict[str, Any] = {"date": date, "window": window, "symbols": symbols, "sort": sort, "order": order, "limit": limit, "fields": fields}
+        yield from self._t.paginate("/market/bubbles", params)
+
+    def net_flow(self, *, date: Optional[str] = None, symbols: Optional[str] = None, sort: Optional[Literal["net_value", "buy_value", "sell_value", "big_buy", "big_sell", "change_pct", "symbol"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[MarketNetFlowDataItem]]:
         """GET /market/net-flow — HAKA/HAKI & Big Trade p99 seluruh saham
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
@@ -750,7 +724,7 @@ class MarketAPI:
         params: Dict[str, Any] = {"date": date, "symbols": symbols, "sort": sort, "order": order, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", "/market/net-flow", params, if_none_match=if_none_match)
 
-    def net_flow_iter(self, *, date: Optional[str] = None, symbols: Optional[str] = None, sort: Optional[Literal["net", "haka", "haki", "big_net", "value", "change_pct"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[MarketNetFlowDataItem]:
+    def net_flow_iter(self, *, date: Optional[str] = None, symbols: Optional[str] = None, sort: Optional[Literal["net_value", "buy_value", "sell_value", "big_buy", "big_sell", "change_pct", "symbol"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[MarketNetFlowDataItem]:
         """Iterate every row of :meth:`net_flow` across all pages (1 Kredit per page)."""
         params: Dict[str, Any] = {"date": date, "symbols": symbols, "sort": sort, "order": order, "limit": limit, "fields": fields}
         yield from self._t.paginate("/market/net-flow", params)
@@ -758,26 +732,32 @@ class MarketAPI:
     def foreign_flow(self, *, from_: Optional[str] = None, to: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketForeignFlowData]:
         """GET /market/foreign-flow — Aliran asing seluruh pasar
 
+        Net asing = beli asing − jual asing, papan reguler + nego (`meta.board` = ALL), dengan rincian `net_regular` dan `net_nego` (sama dengan menu stalker di web). Rentang maks 100 hari.
+
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
         params: Dict[str, Any] = {"from": from_, "to": to, "fields": fields}
         return self._t.request("GET", "/market/foreign-flow", params, if_none_match=if_none_match)
 
-    def foreign_flow_stocks(self, *, date: Optional[str] = None, from_: Optional[str] = None, to: Optional[str] = None, side: Optional[Literal["all", "accumulation", "distribution"]] = None, sort: Optional[Literal["net", "buy", "sell"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[MarketForeignFlowStocksDataItem]]:
+    def foreign_flow_stocks(self, *, date: Optional[str] = None, from_: Optional[str] = None, to: Optional[str] = None, side: Optional[Literal["all", "accumulation", "distribution"]] = None, sort: Optional[Literal["net", "buy", "sell"]] = None, order: Optional[Literal["asc", "desc"]] = None, board: Optional[Literal["RG", "NG", "ALL"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[MarketForeignFlowStocksDataItem]]:
         """GET /market/foreign-flow/stocks — Net asing per saham (semua saham)
+
+        Default papan reguler (RG). `board=ALL` menjumlah RG + NG, sehingga total semua baris sama dengan net asing harian di web.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"date": date, "from": from_, "to": to, "side": side, "sort": sort, "order": order, "limit": limit, "cursor": cursor, "fields": fields}
+        params: Dict[str, Any] = {"date": date, "from": from_, "to": to, "side": side, "sort": sort, "order": order, "board": board, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", "/market/foreign-flow/stocks", params, if_none_match=if_none_match)
 
-    def foreign_flow_stocks_iter(self, *, date: Optional[str] = None, from_: Optional[str] = None, to: Optional[str] = None, side: Optional[Literal["all", "accumulation", "distribution"]] = None, sort: Optional[Literal["net", "buy", "sell"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[MarketForeignFlowStocksDataItem]:
+    def foreign_flow_stocks_iter(self, *, date: Optional[str] = None, from_: Optional[str] = None, to: Optional[str] = None, side: Optional[Literal["all", "accumulation", "distribution"]] = None, sort: Optional[Literal["net", "buy", "sell"]] = None, order: Optional[Literal["asc", "desc"]] = None, board: Optional[Literal["RG", "NG", "ALL"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[MarketForeignFlowStocksDataItem]:
         """Iterate every row of :meth:`foreign_flow_stocks` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"date": date, "from": from_, "to": to, "side": side, "sort": sort, "order": order, "limit": limit, "fields": fields}
+        params: Dict[str, Any] = {"date": date, "from": from_, "to": to, "side": side, "sort": sort, "order": order, "board": board, "limit": limit, "fields": fields}
         yield from self._t.paginate("/market/foreign-flow/stocks", params)
 
     def flow(self, *, date: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketFlowData]:
         """GET /market/flow — Market Flow: net agresi & net asing hari ini
+
+        Agresi dari IHSG flow sesi tersimpan (null bila belum ada); net asing RG + NG.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
@@ -787,18 +767,12 @@ class MarketAPI:
     def action(self, *, date: Optional[str] = None, interval: Optional[Literal["1m", "5m", "15m"]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketActionData]:
         """GET /market/action — Market Action: IHSG, breadth, tekanan
 
+        Level IHSG dan breadth dari bar menit indeks; aggression_pct = (HAKA − HAKI) / (HAKA + HAKI) × 100 per bar (null bila belum ada).
+
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
         params: Dict[str, Any] = {"date": date, "interval": interval, "fields": fields}
         return self._t.request("GET", "/market/action", params, if_none_match=if_none_match)
-
-    def extreme_results(self, *, month: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketExtremeResultsData]:
-        """GET /market/extreme-results — Kalender extreme results
-
-        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
-        """
-        params: Dict[str, Any] = {"month": month, "fields": fields}
-        return self._t.request("GET", "/market/extreme-results", params, if_none_match=if_none_match)
 
     def premarket_auction(self, *, date: Optional[str] = None, slot: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketPremarketAuctionData]:
         """GET /market/premarket-auction — Pre-opening (IEP/IEV)
@@ -859,6 +833,8 @@ class IndicesAPI:
 
     def activity(self, *, codes: Optional[str] = None, date: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[IndicesActivityData]:
         """GET /indices/activity — Beberapa indeks sekaligus
+
+        Maks 20 kode; kode tanpa data dilewati.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
@@ -980,17 +956,19 @@ class StocksAPI:
         params: Dict[str, Any] = {"type": type, "stage": stage, "from": from_, "to": to, "sort": sort, "order": order, "limit": limit, "fields": fields}
         yield from self._t.paginate(f"/stocks/{symbol}/corporate-actions", params)
 
-    def foreign_flow(self, symbol: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolForeignFlowDataItem]]:
+    def foreign_flow(self, symbol: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, board: Optional[Literal["RG", "NG", "ALL"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolForeignFlowDataItem]]:
         """GET /stocks/{symbol}/foreign-flow — Aliran asing satu saham
+
+        Default papan reguler (RG). `board=ALL` = RG + NG per tanggal (close dari RG).
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"from": from_, "to": to, "period": period, "limit": limit, "cursor": cursor, "fields": fields}
+        params: Dict[str, Any] = {"from": from_, "to": to, "period": period, "board": board, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/foreign-flow", params, if_none_match=if_none_match)
 
-    def foreign_flow_iter(self, symbol: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[StocksSymbolForeignFlowDataItem]:
+    def foreign_flow_iter(self, symbol: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, board: Optional[Literal["RG", "NG", "ALL"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[StocksSymbolForeignFlowDataItem]:
         """Iterate every row of :meth:`foreign_flow` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"from": from_, "to": to, "period": period, "limit": limit, "fields": fields}
+        params: Dict[str, Any] = {"from": from_, "to": to, "period": period, "board": board, "limit": limit, "fields": fields}
         yield from self._t.paginate(f"/stocks/{symbol}/foreign-flow", params)
 
     def scripless(self, symbol: str, *, view: Optional[Literal["daily", "monthly", "events"]] = None, from_: Optional[str] = None, to: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolScriplessDataItem]]:
@@ -1100,18 +1078,13 @@ class StocksAPI:
         params: Dict[str, Any] = {"date": date, "percentile": percentile, "min_value": min_value, "side": side, "from_time": from_time, "to_time": to_time, "limit": limit, "fields": fields}
         yield from self._t.paginate(f"/stocks/{symbol}/big-trades", params)
 
-    def book_events(self, symbol: str, *, date: Optional[str] = None, percentile: Optional[Literal[80, 90, 95, 99]] = None, min_drop: Optional[Literal[30, 50, 70]] = None, side: Optional[Literal["all", "bid", "ask"]] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolBookEventsDataItem]]:
+    def book_events(self, symbol: str, *, date: Optional[str] = None, percentile: Optional[Literal[80, 90, 95, 99]] = None, min_drop: Optional[Literal[30, 50, 70]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[Dict[str, Any]]:
         """GET /stocks/{symbol}/book-events — Book events (wall ditarik, absorption)
 
-        **Kredit:** Sesi hari ini: 5 kredit per 1.000 trade yang belum dibayar (min 5). Sesi selesai: 1 kredit per halaman
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"date": date, "percentile": percentile, "min_drop": min_drop, "side": side, "from_time": from_time, "to_time": to_time, "limit": limit, "cursor": cursor, "fields": fields}
+        params: Dict[str, Any] = {"date": date, "percentile": percentile, "min_drop": min_drop, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/book-events", params, if_none_match=if_none_match)
-
-    def book_events_iter(self, symbol: str, *, date: Optional[str] = None, percentile: Optional[Literal[80, 90, 95, 99]] = None, min_drop: Optional[Literal[30, 50, 70]] = None, side: Optional[Literal["all", "bid", "ask"]] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[StocksSymbolBookEventsDataItem]:
-        """Iterate every row of :meth:`book_events` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"date": date, "percentile": percentile, "min_drop": min_drop, "side": side, "from_time": from_time, "to_time": to_time, "limit": limit, "fields": fields}
-        yield from self._t.paginate(f"/stocks/{symbol}/book-events", params)
 
     def volume_profile(self, symbol: str, *, date: Optional[str] = None, mode: Optional[Literal["session", "previous", "composite"]] = None, days: Optional[Literal[5, 20, 60, 90]] = None, value_area: Optional[float] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, tick: Optional[float] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolVolumeProfileDataItem]]:
         """GET /stocks/{symbol}/volume-profile — Volume profile: POC, VAH, VAL, HVN, LVN
@@ -1147,56 +1120,64 @@ class StocksAPI:
         params: Dict[str, Any] = {"date": date, "step": step, "from_time": from_time, "to_time": to_time, "depth": depth, "limit": limit, "fields": fields}
         yield from self._t.paginate(f"/stocks/{symbol}/heatmap", params)
 
-    def brokers_summary(self, symbol: str, *, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, from_: Optional[str] = None, to: Optional[str] = None, investor: Optional[Literal["all", "foreign", "domestic"]] = None, brokers: Optional[str] = None, side: Optional[Literal["both", "buy", "sell"]] = None, top: Optional[int] = None, group_by: Optional[Literal["broker", "date"]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBrokersSummaryData]:
+    def brokers_summary(self, symbol: str, *, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, from_: Optional[str] = None, to: Optional[str] = None, investor: Optional[Literal["all", "foreign", "domestic"]] = None, brokers: Optional[str] = None, side: Optional[Literal["both", "buy", "sell"]] = None, top: Optional[int] = None, group_by: Optional[Literal["broker", "date"]] = None, board: Optional[Literal["RG"]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBrokersSummaryData]:
         """GET /stocks/{symbol}/brokers/summary — Broker summary
 
-        Hanya sesi yang sudah selesai (kode broker tidak dibuka saat sesi berjalan). Rentang maks 366 hari.
+        Hanya sesi yang sudah selesai (kode broker tidak dibuka saat sesi berjalan). Rentang maks 366 hari. Hanya papan reguler (RG), lihat `meta.board`.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"period": period, "from": from_, "to": to, "investor": investor, "brokers": brokers, "side": side, "top": top, "group_by": group_by, "fields": fields}
+        params: Dict[str, Any] = {"period": period, "from": from_, "to": to, "investor": investor, "brokers": brokers, "side": side, "top": top, "group_by": group_by, "board": board, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/brokers/summary", params, if_none_match=if_none_match)
 
-    def brokers_net_position(self, symbol: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, brokers: Optional[str] = None, group: Optional[Literal["all", "shark", "retail"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolBrokersNetPositionDataItem]]:
+    def brokers_net_position(self, symbol: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, brokers: Optional[str] = None, group: Optional[Literal["all", "shark", "retail"]] = None, board: Optional[Literal["RG"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolBrokersNetPositionDataItem]]:
         """GET /stocks/{symbol}/brokers/net-position — Posisi bersih broker per hari
 
+        Hanya papan reguler (RG), lihat `meta.board`.
+
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"from": from_, "to": to, "period": period, "brokers": brokers, "group": group, "limit": limit, "cursor": cursor, "fields": fields}
+        params: Dict[str, Any] = {"from": from_, "to": to, "period": period, "brokers": brokers, "group": group, "board": board, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/brokers/net-position", params, if_none_match=if_none_match)
 
-    def brokers_net_position_iter(self, symbol: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, brokers: Optional[str] = None, group: Optional[Literal["all", "shark", "retail"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[StocksSymbolBrokersNetPositionDataItem]:
+    def brokers_net_position_iter(self, symbol: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, brokers: Optional[str] = None, group: Optional[Literal["all", "shark", "retail"]] = None, board: Optional[Literal["RG"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[StocksSymbolBrokersNetPositionDataItem]:
         """Iterate every row of :meth:`brokers_net_position` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"from": from_, "to": to, "period": period, "brokers": brokers, "group": group, "limit": limit, "fields": fields}
+        params: Dict[str, Any] = {"from": from_, "to": to, "period": period, "brokers": brokers, "group": group, "board": board, "limit": limit, "fields": fields}
         yield from self._t.paginate(f"/stocks/{symbol}/brokers/net-position", params)
 
-    def brokers_flow(self, symbol: str, *, date: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, from_: Optional[str] = None, to: Optional[str] = None, top: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBrokersFlowData]:
+    def brokers_flow(self, symbol: str, *, date: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, from_: Optional[str] = None, to: Optional[str] = None, top: Optional[int] = None, board: Optional[Literal["RG"]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBrokersFlowData]:
         """GET /stocks/{symbol}/brokers/flow — Broker Flow: net per broker, fase, asing vs lokal
 
+        Hanya papan reguler (RG), lihat `meta.board`.
+
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"date": date, "period": period, "from": from_, "to": to, "top": top, "fields": fields}
+        params: Dict[str, Any] = {"date": date, "period": period, "from": from_, "to": to, "top": top, "board": board, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/brokers/flow", params, if_none_match=if_none_match)
 
-    def brokers_inventory(self, symbol: str, *, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, from_: Optional[str] = None, to: Optional[str] = None, mode: Optional[Literal["broker", "group"]] = None, top: Optional[int] = None, brokers: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolBrokersInventoryDataItem]]:
+    def brokers_inventory(self, symbol: str, *, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, from_: Optional[str] = None, to: Optional[str] = None, mode: Optional[Literal["broker", "group"]] = None, top: Optional[int] = None, brokers: Optional[str] = None, board: Optional[Literal["RG"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolBrokersInventoryDataItem]]:
         """GET /stocks/{symbol}/brokers/inventory — Inventori kumulatif broker (Stalker Inventori)
 
+        Hanya papan reguler (RG), lihat `meta.board`.
+
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"period": period, "from": from_, "to": to, "mode": mode, "top": top, "brokers": brokers, "limit": limit, "cursor": cursor, "fields": fields}
+        params: Dict[str, Any] = {"period": period, "from": from_, "to": to, "mode": mode, "top": top, "brokers": brokers, "board": board, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/brokers/inventory", params, if_none_match=if_none_match)
 
-    def brokers_inventory_iter(self, symbol: str, *, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, from_: Optional[str] = None, to: Optional[str] = None, mode: Optional[Literal["broker", "group"]] = None, top: Optional[int] = None, brokers: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[StocksSymbolBrokersInventoryDataItem]:
+    def brokers_inventory_iter(self, symbol: str, *, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, from_: Optional[str] = None, to: Optional[str] = None, mode: Optional[Literal["broker", "group"]] = None, top: Optional[int] = None, brokers: Optional[str] = None, board: Optional[Literal["RG"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[StocksSymbolBrokersInventoryDataItem]:
         """Iterate every row of :meth:`brokers_inventory` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"period": period, "from": from_, "to": to, "mode": mode, "top": top, "brokers": brokers, "limit": limit, "fields": fields}
+        params: Dict[str, Any] = {"period": period, "from": from_, "to": to, "mode": mode, "top": top, "brokers": brokers, "board": board, "limit": limit, "fields": fields}
         yield from self._t.paginate(f"/stocks/{symbol}/brokers/inventory", params)
 
-    def brokers_quadrant(self, symbol: str, *, period: Optional[Literal["1d", "5d", "1m", "3m", "6m"]] = None, who: Optional[Literal["all", "shark", "retail"]] = None, top: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBrokersQuadrantData]:
+    def brokers_quadrant(self, symbol: str, *, period: Optional[Literal["1d", "5d", "1m", "3m", "6m"]] = None, who: Optional[Literal["all", "shark", "retail"]] = None, top: Optional[int] = None, board: Optional[Literal["RG"]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBrokersQuadrantData]:
         """GET /stocks/{symbol}/brokers/quadrant — Stock Quadrant: posisi tiap broker vs harga
+
+        Hanya papan reguler (RG), lihat `meta.board`.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"period": period, "who": who, "top": top, "fields": fields}
+        params: Dict[str, Any] = {"period": period, "who": who, "top": top, "board": board, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/brokers/quadrant", params, if_none_match=if_none_match)
 
 
@@ -1231,74 +1212,45 @@ class BrokersAPI:
     def __init__(self, transport: SyncTransport) -> None:
         self._t = transport
 
-    def inventory(self, *, from_: Optional[str] = None, to: Optional[str] = None, symbols: Optional[str] = None, brokers: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[BrokersInventoryDataItem]]:
-        """GET /brokers/inventory — Inventori broker × saham (chart)
-
-        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
-        """
-        params: Dict[str, Any] = {"from": from_, "to": to, "symbols": symbols, "brokers": brokers, "limit": limit, "cursor": cursor, "fields": fields}
-        return self._t.request("GET", "/brokers/inventory", params, if_none_match=if_none_match)
-
-    def inventory_iter(self, *, from_: Optional[str] = None, to: Optional[str] = None, symbols: Optional[str] = None, brokers: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[BrokersInventoryDataItem]:
-        """Iterate every row of :meth:`inventory` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"from": from_, "to": to, "symbols": symbols, "brokers": brokers, "limit": limit, "fields": fields}
-        yield from self._t.paginate("/brokers/inventory", params)
-
-    def activity(self, code: str, *, from_: Optional[str] = None, to: Optional[str] = None, side: Optional[Literal["both", "buy", "sell"]] = None, sort: Optional[Literal["net", "buy", "sell", "value"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[BrokersCodeActivityDataItem]]:
+    def activity(self, code: str, *, from_: Optional[str] = None, to: Optional[str] = None, side: Optional[Literal["both", "buy", "sell"]] = None, sort: Optional[Literal["net", "buy", "sell", "value"]] = None, order: Optional[Literal["asc", "desc"]] = None, board: Optional[Literal["RG"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[BrokersCodeActivityDataItem]]:
         """GET /brokers/{code}/activity — Saham yang dibeli/dijual satu broker
 
-        Rentang maks 100 hari.
+        Rentang maks 100 hari. Hanya papan reguler (RG), lihat `meta.board`.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"from": from_, "to": to, "side": side, "sort": sort, "order": order, "limit": limit, "cursor": cursor, "fields": fields}
+        params: Dict[str, Any] = {"from": from_, "to": to, "side": side, "sort": sort, "order": order, "board": board, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", f"/brokers/{code}/activity", params, if_none_match=if_none_match)
 
-    def activity_iter(self, code: str, *, from_: Optional[str] = None, to: Optional[str] = None, side: Optional[Literal["both", "buy", "sell"]] = None, sort: Optional[Literal["net", "buy", "sell", "value"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[BrokersCodeActivityDataItem]:
+    def activity_iter(self, code: str, *, from_: Optional[str] = None, to: Optional[str] = None, side: Optional[Literal["both", "buy", "sell"]] = None, sort: Optional[Literal["net", "buy", "sell", "value"]] = None, order: Optional[Literal["asc", "desc"]] = None, board: Optional[Literal["RG"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[BrokersCodeActivityDataItem]:
         """Iterate every row of :meth:`activity` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"from": from_, "to": to, "side": side, "sort": sort, "order": order, "limit": limit, "fields": fields}
+        params: Dict[str, Any] = {"from": from_, "to": to, "side": side, "sort": sort, "order": order, "board": board, "limit": limit, "fields": fields}
         yield from self._t.paginate(f"/brokers/{code}/activity", params)
 
-    def stalker(self, code: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, symbol: Optional[str] = None, use_net: Optional[bool] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[BrokersCodeStalkerDataItem]]:
+    def stalker(self, code: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, symbol: Optional[str] = None, use_net: Optional[bool] = None, board: Optional[Literal["RG"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[BrokersCodeStalkerDataItem]]:
         """GET /brokers/{code}/stalker — Broker Stalker: jejak satu broker
 
+        Hanya papan reguler (RG), lihat `meta.board`.
+
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"from": from_, "to": to, "period": period, "symbol": symbol, "use_net": use_net, "limit": limit, "cursor": cursor, "fields": fields}
+        params: Dict[str, Any] = {"from": from_, "to": to, "period": period, "symbol": symbol, "use_net": use_net, "board": board, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", f"/brokers/{code}/stalker", params, if_none_match=if_none_match)
 
-    def stalker_iter(self, code: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, symbol: Optional[str] = None, use_net: Optional[bool] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[BrokersCodeStalkerDataItem]:
+    def stalker_iter(self, code: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, symbol: Optional[str] = None, use_net: Optional[bool] = None, board: Optional[Literal["RG"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[BrokersCodeStalkerDataItem]:
         """Iterate every row of :meth:`stalker` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"from": from_, "to": to, "period": period, "symbol": symbol, "use_net": use_net, "limit": limit, "fields": fields}
+        params: Dict[str, Any] = {"from": from_, "to": to, "period": period, "symbol": symbol, "use_net": use_net, "board": board, "limit": limit, "fields": fields}
         yield from self._t.paginate(f"/brokers/{code}/stalker", params)
 
-    def quadrant(self, code: str, *, period: Optional[Literal["1d", "5d", "1m", "3m", "6m"]] = None, top: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[BrokersCodeQuadrantData]:
+    def quadrant(self, code: str, *, period: Optional[Literal["1d", "5d", "1m", "3m", "6m"]] = None, top: Optional[int] = None, board: Optional[Literal["RG"]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[BrokersCodeQuadrantData]:
         """GET /brokers/{code}/quadrant — Broker Quadrant: posisi satu broker di banyak saham
 
+        Hanya papan reguler (RG), lihat `meta.board`.
+
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"period": period, "top": top, "fields": fields}
+        params: Dict[str, Any] = {"period": period, "top": top, "board": board, "fields": fields}
         return self._t.request("GET", f"/brokers/{code}/quadrant", params, if_none_match=if_none_match)
-
-
-class ScreenersAPI:
-    """Endpoints under ``/screeners``."""
-
-    def __init__(self, transport: SyncTransport) -> None:
-        self._t = transport
-
-    def broker(self, *, from_: Optional[str] = None, to: Optional[str] = None, range: Optional[Literal["1M", "3M", "6M", "YTD"]] = None, extreme_only: Optional[bool] = None, broker: Optional[str] = None, q: Optional[str] = None, sort: Optional[Literal["diff_value", "relative_value", "symbol"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[ScreenersBrokerDataItem]]:
-        """GET /screeners/broker — Broker Screener (shark)
-
-        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
-        """
-        params: Dict[str, Any] = {"from": from_, "to": to, "range": range, "extreme_only": extreme_only, "broker": broker, "q": q, "sort": sort, "order": order, "limit": limit, "cursor": cursor, "fields": fields}
-        return self._t.request("GET", "/screeners/broker", params, if_none_match=if_none_match)
-
-    def broker_iter(self, *, from_: Optional[str] = None, to: Optional[str] = None, range: Optional[Literal["1M", "3M", "6M", "YTD"]] = None, extreme_only: Optional[bool] = None, broker: Optional[str] = None, q: Optional[str] = None, sort: Optional[Literal["diff_value", "relative_value", "symbol"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[ScreenersBrokerDataItem]:
-        """Iterate every row of :meth:`broker` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"from": from_, "to": to, "range": range, "extreme_only": extreme_only, "broker": broker, "q": q, "sort": sort, "order": order, "limit": limit, "fields": fields}
-        yield from self._t.paginate("/screeners/broker", params)
 
 
 class RadarAPI:
@@ -1537,15 +1489,21 @@ class AsyncMarketAPI:
         params: Dict[str, Any] = {"date": date, "type": type, "min_value": min_value, "limit": limit, "fields": fields}
         return await self._t.request("GET", "/market/movers", params, if_none_match=if_none_match)
 
-    async def bubbles(self, *, window: Optional[Literal["1s", "5s", "10s", "30s", "1m", "3m", "5m", "15m", "30m", "1H", "1D", "5D", "20D"]] = None, sector: Optional[str] = None, min_value: Optional[float] = None, limit: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketBubblesData]:
+    async def bubbles(self, *, date: Optional[str] = None, window: Optional[Literal["1s", "5s", "10s", "30s", "1m", "3m", "5m", "15m", "30m", "1H", "1D", "5D", "20D"]] = None, symbols: Optional[str] = None, sort: Optional[Literal["value", "change_pct", "delta_value", "delta_pct", "rvol", "symbol"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[MarketBubblesDataItem]]:
         """GET /market/bubbles — Peta aliran dana (bubbles)
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"window": window, "sector": sector, "min_value": min_value, "limit": limit, "fields": fields}
+        params: Dict[str, Any] = {"date": date, "window": window, "symbols": symbols, "sort": sort, "order": order, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", "/market/bubbles", params, if_none_match=if_none_match)
 
-    async def net_flow(self, *, date: Optional[str] = None, symbols: Optional[str] = None, sort: Optional[Literal["net", "haka", "haki", "big_net", "value", "change_pct"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[MarketNetFlowDataItem]]:
+    async def bubbles_iter(self, *, date: Optional[str] = None, window: Optional[Literal["1s", "5s", "10s", "30s", "1m", "3m", "5m", "15m", "30m", "1H", "1D", "5D", "20D"]] = None, symbols: Optional[str] = None, sort: Optional[Literal["value", "change_pct", "delta_value", "delta_pct", "rvol", "symbol"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[MarketBubblesDataItem]:
+        """Iterate every row of :meth:`bubbles` across all pages (1 Kredit per page)."""
+        params: Dict[str, Any] = {"date": date, "window": window, "symbols": symbols, "sort": sort, "order": order, "limit": limit, "fields": fields}
+        async for row in self._t.paginate("/market/bubbles", params):
+            yield row
+
+    async def net_flow(self, *, date: Optional[str] = None, symbols: Optional[str] = None, sort: Optional[Literal["net_value", "buy_value", "sell_value", "big_buy", "big_sell", "change_pct", "symbol"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[MarketNetFlowDataItem]]:
         """GET /market/net-flow — HAKA/HAKI & Big Trade p99 seluruh saham
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
@@ -1553,7 +1511,7 @@ class AsyncMarketAPI:
         params: Dict[str, Any] = {"date": date, "symbols": symbols, "sort": sort, "order": order, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", "/market/net-flow", params, if_none_match=if_none_match)
 
-    async def net_flow_iter(self, *, date: Optional[str] = None, symbols: Optional[str] = None, sort: Optional[Literal["net", "haka", "haki", "big_net", "value", "change_pct"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[MarketNetFlowDataItem]:
+    async def net_flow_iter(self, *, date: Optional[str] = None, symbols: Optional[str] = None, sort: Optional[Literal["net_value", "buy_value", "sell_value", "big_buy", "big_sell", "change_pct", "symbol"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[MarketNetFlowDataItem]:
         """Iterate every row of :meth:`net_flow` across all pages (1 Kredit per page)."""
         params: Dict[str, Any] = {"date": date, "symbols": symbols, "sort": sort, "order": order, "limit": limit, "fields": fields}
         async for row in self._t.paginate("/market/net-flow", params):
@@ -1562,27 +1520,33 @@ class AsyncMarketAPI:
     async def foreign_flow(self, *, from_: Optional[str] = None, to: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketForeignFlowData]:
         """GET /market/foreign-flow — Aliran asing seluruh pasar
 
+        Net asing = beli asing − jual asing, papan reguler + nego (`meta.board` = ALL), dengan rincian `net_regular` dan `net_nego` (sama dengan menu stalker di web). Rentang maks 100 hari.
+
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
         params: Dict[str, Any] = {"from": from_, "to": to, "fields": fields}
         return await self._t.request("GET", "/market/foreign-flow", params, if_none_match=if_none_match)
 
-    async def foreign_flow_stocks(self, *, date: Optional[str] = None, from_: Optional[str] = None, to: Optional[str] = None, side: Optional[Literal["all", "accumulation", "distribution"]] = None, sort: Optional[Literal["net", "buy", "sell"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[MarketForeignFlowStocksDataItem]]:
+    async def foreign_flow_stocks(self, *, date: Optional[str] = None, from_: Optional[str] = None, to: Optional[str] = None, side: Optional[Literal["all", "accumulation", "distribution"]] = None, sort: Optional[Literal["net", "buy", "sell"]] = None, order: Optional[Literal["asc", "desc"]] = None, board: Optional[Literal["RG", "NG", "ALL"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[MarketForeignFlowStocksDataItem]]:
         """GET /market/foreign-flow/stocks — Net asing per saham (semua saham)
+
+        Default papan reguler (RG). `board=ALL` menjumlah RG + NG, sehingga total semua baris sama dengan net asing harian di web.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"date": date, "from": from_, "to": to, "side": side, "sort": sort, "order": order, "limit": limit, "cursor": cursor, "fields": fields}
+        params: Dict[str, Any] = {"date": date, "from": from_, "to": to, "side": side, "sort": sort, "order": order, "board": board, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", "/market/foreign-flow/stocks", params, if_none_match=if_none_match)
 
-    async def foreign_flow_stocks_iter(self, *, date: Optional[str] = None, from_: Optional[str] = None, to: Optional[str] = None, side: Optional[Literal["all", "accumulation", "distribution"]] = None, sort: Optional[Literal["net", "buy", "sell"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[MarketForeignFlowStocksDataItem]:
+    async def foreign_flow_stocks_iter(self, *, date: Optional[str] = None, from_: Optional[str] = None, to: Optional[str] = None, side: Optional[Literal["all", "accumulation", "distribution"]] = None, sort: Optional[Literal["net", "buy", "sell"]] = None, order: Optional[Literal["asc", "desc"]] = None, board: Optional[Literal["RG", "NG", "ALL"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[MarketForeignFlowStocksDataItem]:
         """Iterate every row of :meth:`foreign_flow_stocks` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"date": date, "from": from_, "to": to, "side": side, "sort": sort, "order": order, "limit": limit, "fields": fields}
+        params: Dict[str, Any] = {"date": date, "from": from_, "to": to, "side": side, "sort": sort, "order": order, "board": board, "limit": limit, "fields": fields}
         async for row in self._t.paginate("/market/foreign-flow/stocks", params):
             yield row
 
     async def flow(self, *, date: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketFlowData]:
         """GET /market/flow — Market Flow: net agresi & net asing hari ini
+
+        Agresi dari IHSG flow sesi tersimpan (null bila belum ada); net asing RG + NG.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
@@ -1592,18 +1556,12 @@ class AsyncMarketAPI:
     async def action(self, *, date: Optional[str] = None, interval: Optional[Literal["1m", "5m", "15m"]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketActionData]:
         """GET /market/action — Market Action: IHSG, breadth, tekanan
 
+        Level IHSG dan breadth dari bar menit indeks; aggression_pct = (HAKA − HAKI) / (HAKA + HAKI) × 100 per bar (null bila belum ada).
+
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
         params: Dict[str, Any] = {"date": date, "interval": interval, "fields": fields}
         return await self._t.request("GET", "/market/action", params, if_none_match=if_none_match)
-
-    async def extreme_results(self, *, month: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketExtremeResultsData]:
-        """GET /market/extreme-results — Kalender extreme results
-
-        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
-        """
-        params: Dict[str, Any] = {"month": month, "fields": fields}
-        return await self._t.request("GET", "/market/extreme-results", params, if_none_match=if_none_match)
 
     async def premarket_auction(self, *, date: Optional[str] = None, slot: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketPremarketAuctionData]:
         """GET /market/premarket-auction — Pre-opening (IEP/IEV)
@@ -1666,6 +1624,8 @@ class AsyncIndicesAPI:
 
     async def activity(self, *, codes: Optional[str] = None, date: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[IndicesActivityData]:
         """GET /indices/activity — Beberapa indeks sekaligus
+
+        Maks 20 kode; kode tanpa data dilewati.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
@@ -1791,17 +1751,19 @@ class AsyncStocksAPI:
         async for row in self._t.paginate(f"/stocks/{symbol}/corporate-actions", params):
             yield row
 
-    async def foreign_flow(self, symbol: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolForeignFlowDataItem]]:
+    async def foreign_flow(self, symbol: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, board: Optional[Literal["RG", "NG", "ALL"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolForeignFlowDataItem]]:
         """GET /stocks/{symbol}/foreign-flow — Aliran asing satu saham
+
+        Default papan reguler (RG). `board=ALL` = RG + NG per tanggal (close dari RG).
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"from": from_, "to": to, "period": period, "limit": limit, "cursor": cursor, "fields": fields}
+        params: Dict[str, Any] = {"from": from_, "to": to, "period": period, "board": board, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/foreign-flow", params, if_none_match=if_none_match)
 
-    async def foreign_flow_iter(self, symbol: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[StocksSymbolForeignFlowDataItem]:
+    async def foreign_flow_iter(self, symbol: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, board: Optional[Literal["RG", "NG", "ALL"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[StocksSymbolForeignFlowDataItem]:
         """Iterate every row of :meth:`foreign_flow` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"from": from_, "to": to, "period": period, "limit": limit, "fields": fields}
+        params: Dict[str, Any] = {"from": from_, "to": to, "period": period, "board": board, "limit": limit, "fields": fields}
         async for row in self._t.paginate(f"/stocks/{symbol}/foreign-flow", params):
             yield row
 
@@ -1917,19 +1879,13 @@ class AsyncStocksAPI:
         async for row in self._t.paginate(f"/stocks/{symbol}/big-trades", params):
             yield row
 
-    async def book_events(self, symbol: str, *, date: Optional[str] = None, percentile: Optional[Literal[80, 90, 95, 99]] = None, min_drop: Optional[Literal[30, 50, 70]] = None, side: Optional[Literal["all", "bid", "ask"]] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolBookEventsDataItem]]:
+    async def book_events(self, symbol: str, *, date: Optional[str] = None, percentile: Optional[Literal[80, 90, 95, 99]] = None, min_drop: Optional[Literal[30, 50, 70]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[Dict[str, Any]]:
         """GET /stocks/{symbol}/book-events — Book events (wall ditarik, absorption)
 
-        **Kredit:** Sesi hari ini: 5 kredit per 1.000 trade yang belum dibayar (min 5). Sesi selesai: 1 kredit per halaman
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"date": date, "percentile": percentile, "min_drop": min_drop, "side": side, "from_time": from_time, "to_time": to_time, "limit": limit, "cursor": cursor, "fields": fields}
+        params: Dict[str, Any] = {"date": date, "percentile": percentile, "min_drop": min_drop, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/book-events", params, if_none_match=if_none_match)
-
-    async def book_events_iter(self, symbol: str, *, date: Optional[str] = None, percentile: Optional[Literal[80, 90, 95, 99]] = None, min_drop: Optional[Literal[30, 50, 70]] = None, side: Optional[Literal["all", "bid", "ask"]] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[StocksSymbolBookEventsDataItem]:
-        """Iterate every row of :meth:`book_events` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"date": date, "percentile": percentile, "min_drop": min_drop, "side": side, "from_time": from_time, "to_time": to_time, "limit": limit, "fields": fields}
-        async for row in self._t.paginate(f"/stocks/{symbol}/book-events", params):
-            yield row
 
     async def volume_profile(self, symbol: str, *, date: Optional[str] = None, mode: Optional[Literal["session", "previous", "composite"]] = None, days: Optional[Literal[5, 20, 60, 90]] = None, value_area: Optional[float] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, tick: Optional[float] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolVolumeProfileDataItem]]:
         """GET /stocks/{symbol}/volume-profile — Volume profile: POC, VAH, VAL, HVN, LVN
@@ -1967,58 +1923,66 @@ class AsyncStocksAPI:
         async for row in self._t.paginate(f"/stocks/{symbol}/heatmap", params):
             yield row
 
-    async def brokers_summary(self, symbol: str, *, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, from_: Optional[str] = None, to: Optional[str] = None, investor: Optional[Literal["all", "foreign", "domestic"]] = None, brokers: Optional[str] = None, side: Optional[Literal["both", "buy", "sell"]] = None, top: Optional[int] = None, group_by: Optional[Literal["broker", "date"]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBrokersSummaryData]:
+    async def brokers_summary(self, symbol: str, *, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, from_: Optional[str] = None, to: Optional[str] = None, investor: Optional[Literal["all", "foreign", "domestic"]] = None, brokers: Optional[str] = None, side: Optional[Literal["both", "buy", "sell"]] = None, top: Optional[int] = None, group_by: Optional[Literal["broker", "date"]] = None, board: Optional[Literal["RG"]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBrokersSummaryData]:
         """GET /stocks/{symbol}/brokers/summary — Broker summary
 
-        Hanya sesi yang sudah selesai (kode broker tidak dibuka saat sesi berjalan). Rentang maks 366 hari.
+        Hanya sesi yang sudah selesai (kode broker tidak dibuka saat sesi berjalan). Rentang maks 366 hari. Hanya papan reguler (RG), lihat `meta.board`.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"period": period, "from": from_, "to": to, "investor": investor, "brokers": brokers, "side": side, "top": top, "group_by": group_by, "fields": fields}
+        params: Dict[str, Any] = {"period": period, "from": from_, "to": to, "investor": investor, "brokers": brokers, "side": side, "top": top, "group_by": group_by, "board": board, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/brokers/summary", params, if_none_match=if_none_match)
 
-    async def brokers_net_position(self, symbol: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, brokers: Optional[str] = None, group: Optional[Literal["all", "shark", "retail"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolBrokersNetPositionDataItem]]:
+    async def brokers_net_position(self, symbol: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, brokers: Optional[str] = None, group: Optional[Literal["all", "shark", "retail"]] = None, board: Optional[Literal["RG"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolBrokersNetPositionDataItem]]:
         """GET /stocks/{symbol}/brokers/net-position — Posisi bersih broker per hari
+
+        Hanya papan reguler (RG), lihat `meta.board`.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"from": from_, "to": to, "period": period, "brokers": brokers, "group": group, "limit": limit, "cursor": cursor, "fields": fields}
+        params: Dict[str, Any] = {"from": from_, "to": to, "period": period, "brokers": brokers, "group": group, "board": board, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/brokers/net-position", params, if_none_match=if_none_match)
 
-    async def brokers_net_position_iter(self, symbol: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, brokers: Optional[str] = None, group: Optional[Literal["all", "shark", "retail"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[StocksSymbolBrokersNetPositionDataItem]:
+    async def brokers_net_position_iter(self, symbol: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, brokers: Optional[str] = None, group: Optional[Literal["all", "shark", "retail"]] = None, board: Optional[Literal["RG"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[StocksSymbolBrokersNetPositionDataItem]:
         """Iterate every row of :meth:`brokers_net_position` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"from": from_, "to": to, "period": period, "brokers": brokers, "group": group, "limit": limit, "fields": fields}
+        params: Dict[str, Any] = {"from": from_, "to": to, "period": period, "brokers": brokers, "group": group, "board": board, "limit": limit, "fields": fields}
         async for row in self._t.paginate(f"/stocks/{symbol}/brokers/net-position", params):
             yield row
 
-    async def brokers_flow(self, symbol: str, *, date: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, from_: Optional[str] = None, to: Optional[str] = None, top: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBrokersFlowData]:
+    async def brokers_flow(self, symbol: str, *, date: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, from_: Optional[str] = None, to: Optional[str] = None, top: Optional[int] = None, board: Optional[Literal["RG"]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBrokersFlowData]:
         """GET /stocks/{symbol}/brokers/flow — Broker Flow: net per broker, fase, asing vs lokal
 
+        Hanya papan reguler (RG), lihat `meta.board`.
+
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"date": date, "period": period, "from": from_, "to": to, "top": top, "fields": fields}
+        params: Dict[str, Any] = {"date": date, "period": period, "from": from_, "to": to, "top": top, "board": board, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/brokers/flow", params, if_none_match=if_none_match)
 
-    async def brokers_inventory(self, symbol: str, *, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, from_: Optional[str] = None, to: Optional[str] = None, mode: Optional[Literal["broker", "group"]] = None, top: Optional[int] = None, brokers: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolBrokersInventoryDataItem]]:
+    async def brokers_inventory(self, symbol: str, *, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, from_: Optional[str] = None, to: Optional[str] = None, mode: Optional[Literal["broker", "group"]] = None, top: Optional[int] = None, brokers: Optional[str] = None, board: Optional[Literal["RG"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolBrokersInventoryDataItem]]:
         """GET /stocks/{symbol}/brokers/inventory — Inventori kumulatif broker (Stalker Inventori)
+
+        Hanya papan reguler (RG), lihat `meta.board`.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"period": period, "from": from_, "to": to, "mode": mode, "top": top, "brokers": brokers, "limit": limit, "cursor": cursor, "fields": fields}
+        params: Dict[str, Any] = {"period": period, "from": from_, "to": to, "mode": mode, "top": top, "brokers": brokers, "board": board, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/brokers/inventory", params, if_none_match=if_none_match)
 
-    async def brokers_inventory_iter(self, symbol: str, *, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, from_: Optional[str] = None, to: Optional[str] = None, mode: Optional[Literal["broker", "group"]] = None, top: Optional[int] = None, brokers: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[StocksSymbolBrokersInventoryDataItem]:
+    async def brokers_inventory_iter(self, symbol: str, *, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, from_: Optional[str] = None, to: Optional[str] = None, mode: Optional[Literal["broker", "group"]] = None, top: Optional[int] = None, brokers: Optional[str] = None, board: Optional[Literal["RG"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[StocksSymbolBrokersInventoryDataItem]:
         """Iterate every row of :meth:`brokers_inventory` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"period": period, "from": from_, "to": to, "mode": mode, "top": top, "brokers": brokers, "limit": limit, "fields": fields}
+        params: Dict[str, Any] = {"period": period, "from": from_, "to": to, "mode": mode, "top": top, "brokers": brokers, "board": board, "limit": limit, "fields": fields}
         async for row in self._t.paginate(f"/stocks/{symbol}/brokers/inventory", params):
             yield row
 
-    async def brokers_quadrant(self, symbol: str, *, period: Optional[Literal["1d", "5d", "1m", "3m", "6m"]] = None, who: Optional[Literal["all", "shark", "retail"]] = None, top: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBrokersQuadrantData]:
+    async def brokers_quadrant(self, symbol: str, *, period: Optional[Literal["1d", "5d", "1m", "3m", "6m"]] = None, who: Optional[Literal["all", "shark", "retail"]] = None, top: Optional[int] = None, board: Optional[Literal["RG"]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBrokersQuadrantData]:
         """GET /stocks/{symbol}/brokers/quadrant — Stock Quadrant: posisi tiap broker vs harga
+
+        Hanya papan reguler (RG), lihat `meta.board`.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"period": period, "who": who, "top": top, "fields": fields}
+        params: Dict[str, Any] = {"period": period, "who": who, "top": top, "board": board, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/brokers/quadrant", params, if_none_match=if_none_match)
 
 
@@ -2053,78 +2017,47 @@ class AsyncBrokersAPI:
     def __init__(self, transport: AsyncTransport) -> None:
         self._t = transport
 
-    async def inventory(self, *, from_: Optional[str] = None, to: Optional[str] = None, symbols: Optional[str] = None, brokers: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[BrokersInventoryDataItem]]:
-        """GET /brokers/inventory — Inventori broker × saham (chart)
-
-        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
-        """
-        params: Dict[str, Any] = {"from": from_, "to": to, "symbols": symbols, "brokers": brokers, "limit": limit, "cursor": cursor, "fields": fields}
-        return await self._t.request("GET", "/brokers/inventory", params, if_none_match=if_none_match)
-
-    async def inventory_iter(self, *, from_: Optional[str] = None, to: Optional[str] = None, symbols: Optional[str] = None, brokers: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[BrokersInventoryDataItem]:
-        """Iterate every row of :meth:`inventory` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"from": from_, "to": to, "symbols": symbols, "brokers": brokers, "limit": limit, "fields": fields}
-        async for row in self._t.paginate("/brokers/inventory", params):
-            yield row
-
-    async def activity(self, code: str, *, from_: Optional[str] = None, to: Optional[str] = None, side: Optional[Literal["both", "buy", "sell"]] = None, sort: Optional[Literal["net", "buy", "sell", "value"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[BrokersCodeActivityDataItem]]:
+    async def activity(self, code: str, *, from_: Optional[str] = None, to: Optional[str] = None, side: Optional[Literal["both", "buy", "sell"]] = None, sort: Optional[Literal["net", "buy", "sell", "value"]] = None, order: Optional[Literal["asc", "desc"]] = None, board: Optional[Literal["RG"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[BrokersCodeActivityDataItem]]:
         """GET /brokers/{code}/activity — Saham yang dibeli/dijual satu broker
 
-        Rentang maks 100 hari.
+        Rentang maks 100 hari. Hanya papan reguler (RG), lihat `meta.board`.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"from": from_, "to": to, "side": side, "sort": sort, "order": order, "limit": limit, "cursor": cursor, "fields": fields}
+        params: Dict[str, Any] = {"from": from_, "to": to, "side": side, "sort": sort, "order": order, "board": board, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", f"/brokers/{code}/activity", params, if_none_match=if_none_match)
 
-    async def activity_iter(self, code: str, *, from_: Optional[str] = None, to: Optional[str] = None, side: Optional[Literal["both", "buy", "sell"]] = None, sort: Optional[Literal["net", "buy", "sell", "value"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[BrokersCodeActivityDataItem]:
+    async def activity_iter(self, code: str, *, from_: Optional[str] = None, to: Optional[str] = None, side: Optional[Literal["both", "buy", "sell"]] = None, sort: Optional[Literal["net", "buy", "sell", "value"]] = None, order: Optional[Literal["asc", "desc"]] = None, board: Optional[Literal["RG"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[BrokersCodeActivityDataItem]:
         """Iterate every row of :meth:`activity` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"from": from_, "to": to, "side": side, "sort": sort, "order": order, "limit": limit, "fields": fields}
+        params: Dict[str, Any] = {"from": from_, "to": to, "side": side, "sort": sort, "order": order, "board": board, "limit": limit, "fields": fields}
         async for row in self._t.paginate(f"/brokers/{code}/activity", params):
             yield row
 
-    async def stalker(self, code: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, symbol: Optional[str] = None, use_net: Optional[bool] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[BrokersCodeStalkerDataItem]]:
+    async def stalker(self, code: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, symbol: Optional[str] = None, use_net: Optional[bool] = None, board: Optional[Literal["RG"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[BrokersCodeStalkerDataItem]]:
         """GET /brokers/{code}/stalker — Broker Stalker: jejak satu broker
+
+        Hanya papan reguler (RG), lihat `meta.board`.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"from": from_, "to": to, "period": period, "symbol": symbol, "use_net": use_net, "limit": limit, "cursor": cursor, "fields": fields}
+        params: Dict[str, Any] = {"from": from_, "to": to, "period": period, "symbol": symbol, "use_net": use_net, "board": board, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", f"/brokers/{code}/stalker", params, if_none_match=if_none_match)
 
-    async def stalker_iter(self, code: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, symbol: Optional[str] = None, use_net: Optional[bool] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[BrokersCodeStalkerDataItem]:
+    async def stalker_iter(self, code: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, symbol: Optional[str] = None, use_net: Optional[bool] = None, board: Optional[Literal["RG"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[BrokersCodeStalkerDataItem]:
         """Iterate every row of :meth:`stalker` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"from": from_, "to": to, "period": period, "symbol": symbol, "use_net": use_net, "limit": limit, "fields": fields}
+        params: Dict[str, Any] = {"from": from_, "to": to, "period": period, "symbol": symbol, "use_net": use_net, "board": board, "limit": limit, "fields": fields}
         async for row in self._t.paginate(f"/brokers/{code}/stalker", params):
             yield row
 
-    async def quadrant(self, code: str, *, period: Optional[Literal["1d", "5d", "1m", "3m", "6m"]] = None, top: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[BrokersCodeQuadrantData]:
+    async def quadrant(self, code: str, *, period: Optional[Literal["1d", "5d", "1m", "3m", "6m"]] = None, top: Optional[int] = None, board: Optional[Literal["RG"]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[BrokersCodeQuadrantData]:
         """GET /brokers/{code}/quadrant — Broker Quadrant: posisi satu broker di banyak saham
 
+        Hanya papan reguler (RG), lihat `meta.board`.
+
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"period": period, "top": top, "fields": fields}
+        params: Dict[str, Any] = {"period": period, "top": top, "board": board, "fields": fields}
         return await self._t.request("GET", f"/brokers/{code}/quadrant", params, if_none_match=if_none_match)
-
-
-class AsyncScreenersAPI:
-    """Endpoints under ``/screeners``."""
-
-    def __init__(self, transport: AsyncTransport) -> None:
-        self._t = transport
-
-    async def broker(self, *, from_: Optional[str] = None, to: Optional[str] = None, range: Optional[Literal["1M", "3M", "6M", "YTD"]] = None, extreme_only: Optional[bool] = None, broker: Optional[str] = None, q: Optional[str] = None, sort: Optional[Literal["diff_value", "relative_value", "symbol"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[ScreenersBrokerDataItem]]:
-        """GET /screeners/broker — Broker Screener (shark)
-
-        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
-        """
-        params: Dict[str, Any] = {"from": from_, "to": to, "range": range, "extreme_only": extreme_only, "broker": broker, "q": q, "sort": sort, "order": order, "limit": limit, "cursor": cursor, "fields": fields}
-        return await self._t.request("GET", "/screeners/broker", params, if_none_match=if_none_match)
-
-    async def broker_iter(self, *, from_: Optional[str] = None, to: Optional[str] = None, range: Optional[Literal["1M", "3M", "6M", "YTD"]] = None, extreme_only: Optional[bool] = None, broker: Optional[str] = None, q: Optional[str] = None, sort: Optional[Literal["diff_value", "relative_value", "symbol"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[ScreenersBrokerDataItem]:
-        """Iterate every row of :meth:`broker` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"from": from_, "to": to, "range": range, "extreme_only": extreme_only, "broker": broker, "q": q, "sort": sort, "order": order, "limit": limit, "fields": fields}
-        async for row in self._t.paginate("/screeners/broker", params):
-            yield row
 
 
 class AsyncRadarAPI:
@@ -2220,7 +2153,6 @@ class _Endpoints:
         self.indices = IndicesAPI(transport)
         self.stocks = StocksAPI(transport)
         self.brokers = BrokersAPI(transport)
-        self.screeners = ScreenersAPI(transport)
         self.radar = RadarAPI(transport)
         self.rankings = RankingsAPI(transport)
         self.picks = PicksAPI(transport)
@@ -2239,7 +2171,6 @@ class _AsyncEndpoints:
         self.indices = AsyncIndicesAPI(transport)
         self.stocks = AsyncStocksAPI(transport)
         self.brokers = AsyncBrokersAPI(transport)
-        self.screeners = AsyncScreenersAPI(transport)
         self.radar = AsyncRadarAPI(transport)
         self.rankings = AsyncRankingsAPI(transport)
         self.picks = AsyncPicksAPI(transport)
@@ -2249,4 +2180,4 @@ class _AsyncEndpoints:
 
 
 #: Every REST operation -> SDK method (``namespace.method``)
-OPERATIONS: Dict[str, str] = {"GET /account": "account.get", "GET /account/balance": "account.balance", "GET /account/usage": "account.usage", "POST /quota/estimate": "quota.estimate", "GET /me/watchlist": "me.watchlist", "GET /reference/stocks": "reference.stocks", "GET /reference/brokers": "reference.brokers", "GET /reference/indices": "reference.indices", "GET /reference/sectors": "reference.sectors", "GET /reference/calendar": "reference.calendar", "GET /market/eod": "market.eod", "GET /market/most-active": "market.most_active", "GET /market/movers": "market.movers", "GET /market/bubbles": "market.bubbles", "GET /market/net-flow": "market.net_flow", "GET /market/foreign-flow": "market.foreign_flow", "GET /market/foreign-flow/stocks": "market.foreign_flow_stocks", "GET /market/flow": "market.flow", "GET /market/action": "market.action", "GET /market/extreme-results": "market.extreme_results", "GET /market/premarket-auction": "market.premarket_auction", "GET /market/scripless": "market.scripless", "GET /market/scripless/top": "market.scripless_top", "GET /indices": "indices.list", "GET /indices/{code}": "indices.get", "GET /indices/activity": "indices.activity", "GET /indices/ihsg/flow": "indices.ihsg_flow", "GET /indices/ihsg/contributors": "indices.ihsg_contributors", "GET /indices/ihsg/sectors": "indices.ihsg_sectors", "GET /indices/ihsg/sectors/rotation": "indices.ihsg_sectors_rotation", "GET /indices/ihsg/clusters": "indices.ihsg_clusters", "GET /indices/ptb": "indices.ptb", "GET /indices/ptb/history": "indices.ptb_history", "GET /stocks/{symbol}/profile": "stocks.profile", "GET /stocks/{symbol}/quote": "stocks.quote", "GET /stocks/{symbol}/ohlcv": "stocks.ohlcv", "GET /stocks/{symbol}/corporate-actions": "stocks.corporate_actions", "GET /stocks/{symbol}/foreign-flow": "stocks.foreign_flow", "GET /stocks/{symbol}/scripless": "stocks.scripless", "GET /stocks/{symbol}/technical": "stocks.technical", "GET /stocks/{symbol}/performance": "stocks.performance", "GET /compare": "compare", "GET /stocks/{symbol}/orderbook": "stocks.orderbook", "GET /stocks/{symbol}/orderflow": "stocks.orderflow", "GET /stocks/{symbol}/trades": "stocks.trades", "GET /stocks/{symbol}/trades/summary": "stocks.trades_summary", "GET /stocks/{symbol}/flow-summary": "stocks.flow_summary", "GET /stocks/{symbol}/pressure": "stocks.pressure", "GET /stocks/{symbol}/big-trades": "stocks.big_trades", "GET /stocks/{symbol}/book-events": "stocks.book_events", "GET /stocks/{symbol}/volume-profile": "stocks.volume_profile", "GET /stocks/{symbol}/auction": "stocks.auction", "GET /stocks/{symbol}/heatmap": "stocks.heatmap", "GET /stocks/{symbol}/brokers/summary": "stocks.brokers_summary", "GET /stocks/{symbol}/brokers/net-position": "stocks.brokers_net_position", "GET /stocks/{symbol}/brokers/flow": "stocks.brokers_flow", "GET /stocks/{symbol}/brokers/inventory": "stocks.brokers_inventory", "GET /stocks/{symbol}/brokers/quadrant": "stocks.brokers_quadrant", "GET /brokers/inventory": "brokers.inventory", "GET /brokers/{code}/activity": "brokers.activity", "GET /brokers/{code}/stalker": "brokers.stalker", "GET /brokers/{code}/quadrant": "brokers.quadrant", "GET /screeners/broker": "screeners.broker", "GET /radar/market": "radar.market", "GET /radar/anomaly": "radar.anomaly", "GET /rankings/trade-flow": "rankings.trade_flow", "GET /radar/technical": "radar.technical", "GET /picks/today": "picks.today", "GET /picks/history": "picks.history", "GET /picks/stats": "picks.stats", "POST /batch": "batch"}
+OPERATIONS: Dict[str, str] = {"GET /account": "account.get", "GET /account/balance": "account.balance", "GET /account/usage": "account.usage", "POST /quota/estimate": "quota.estimate", "GET /me/watchlist": "me.watchlist", "GET /reference/stocks": "reference.stocks", "GET /reference/brokers": "reference.brokers", "GET /reference/indices": "reference.indices", "GET /reference/sectors": "reference.sectors", "GET /reference/calendar": "reference.calendar", "GET /market/eod": "market.eod", "GET /market/most-active": "market.most_active", "GET /market/movers": "market.movers", "GET /market/bubbles": "market.bubbles", "GET /market/net-flow": "market.net_flow", "GET /market/foreign-flow": "market.foreign_flow", "GET /market/foreign-flow/stocks": "market.foreign_flow_stocks", "GET /market/flow": "market.flow", "GET /market/action": "market.action", "GET /market/premarket-auction": "market.premarket_auction", "GET /market/scripless": "market.scripless", "GET /market/scripless/top": "market.scripless_top", "GET /indices": "indices.list", "GET /indices/{code}": "indices.get", "GET /indices/activity": "indices.activity", "GET /indices/ihsg/flow": "indices.ihsg_flow", "GET /indices/ihsg/contributors": "indices.ihsg_contributors", "GET /indices/ihsg/sectors": "indices.ihsg_sectors", "GET /indices/ihsg/sectors/rotation": "indices.ihsg_sectors_rotation", "GET /indices/ihsg/clusters": "indices.ihsg_clusters", "GET /indices/ptb": "indices.ptb", "GET /indices/ptb/history": "indices.ptb_history", "GET /stocks/{symbol}/profile": "stocks.profile", "GET /stocks/{symbol}/quote": "stocks.quote", "GET /stocks/{symbol}/ohlcv": "stocks.ohlcv", "GET /stocks/{symbol}/corporate-actions": "stocks.corporate_actions", "GET /stocks/{symbol}/foreign-flow": "stocks.foreign_flow", "GET /stocks/{symbol}/scripless": "stocks.scripless", "GET /stocks/{symbol}/technical": "stocks.technical", "GET /stocks/{symbol}/performance": "stocks.performance", "GET /compare": "compare", "GET /stocks/{symbol}/orderbook": "stocks.orderbook", "GET /stocks/{symbol}/orderflow": "stocks.orderflow", "GET /stocks/{symbol}/trades": "stocks.trades", "GET /stocks/{symbol}/trades/summary": "stocks.trades_summary", "GET /stocks/{symbol}/flow-summary": "stocks.flow_summary", "GET /stocks/{symbol}/pressure": "stocks.pressure", "GET /stocks/{symbol}/big-trades": "stocks.big_trades", "GET /stocks/{symbol}/book-events": "stocks.book_events", "GET /stocks/{symbol}/volume-profile": "stocks.volume_profile", "GET /stocks/{symbol}/auction": "stocks.auction", "GET /stocks/{symbol}/heatmap": "stocks.heatmap", "GET /stocks/{symbol}/brokers/summary": "stocks.brokers_summary", "GET /stocks/{symbol}/brokers/net-position": "stocks.brokers_net_position", "GET /stocks/{symbol}/brokers/flow": "stocks.brokers_flow", "GET /stocks/{symbol}/brokers/inventory": "stocks.brokers_inventory", "GET /stocks/{symbol}/brokers/quadrant": "stocks.brokers_quadrant", "GET /brokers/{code}/activity": "brokers.activity", "GET /brokers/{code}/stalker": "brokers.stalker", "GET /brokers/{code}/quadrant": "brokers.quadrant", "GET /radar/market": "radar.market", "GET /radar/anomaly": "radar.anomaly", "GET /rankings/trade-flow": "rankings.trade_flow", "GET /radar/technical": "radar.technical", "GET /picks/today": "picks.today", "GET /picks/history": "picks.history", "GET /picks/stats": "picks.stats", "POST /batch": "batch"}

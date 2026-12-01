@@ -52,7 +52,7 @@ Setiap endpoint `/v1` punya method bertipe, dikelompokkan per awalan path:
 | `GET /compare` | `ptb.compare(symbols="BBCA,BBRI")` |
 | `POST /batch` | `ptb.batch({...})` |
 
-Daftar lengkap (71 operasi) ada di `ptb_sdk.OPERATIONS`. Parameter `from` ditulis `from_`. Bentuk `data` tiap respons punya `TypedDict` sendiri, jadi editor bisa melengkapi nama kolom.
+Daftar lengkap (68 operasi) ada di `ptb_sdk.OPERATIONS`. Parameter `from` ditulis `from_`. Bentuk `data` tiap respons punya `TypedDict` sendiri, jadi editor bisa melengkapi nama kolom.
 
 ### Paging
 
@@ -148,7 +148,7 @@ print(q.data["last"], q.billing.credits_charged, q.billing.balance_after)
 
 ### Features
 
-- **Every `/v1` endpoint** as a typed method, grouped by path prefix (`ptb.stocks.*`, `ptb.market.*`, `ptb.indices.*`, ...). `ptb_sdk.OPERATIONS` maps all 71 operations. `from` is spelled `from_`.
+- **Every `/v1` endpoint** as a typed method, grouped by path prefix (`ptb.stocks.*`, `ptb.market.*`, `ptb.indices.*`, ...). `ptb_sdk.OPERATIONS` maps all 68 operations. `from` is spelled `from_`.
 - **Paging:** `*_iter` methods follow `meta.next_cursor` (1,000 rows and 1 Kredit per page) with the same filters.
 - **Credits:** `r.billing` exposes the `billing` block and the `X-PTB-Credits-Charged/Remaining` headers. `r.rate_limit` exposes the `RateLimit-*` headers.
 - **ETag:** pass `if_none_match=r.etag`. A 304 sets `r.not_modified=True`, returns `data=None`, and costs 0 Kredit.
