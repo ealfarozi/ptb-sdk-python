@@ -102,6 +102,7 @@ from ptb_sdk import Stream
 async def main():
     async with Stream() as s:
         await s.subscribe("trades", ["BBCA", "BBRI"])
+        await s.subscribe("trades", ["TLKM"], backlog=1000)  # data awal: hanya 1.000 trade terakhir
         await s.subscribe("orderflow", ["BBCA"], tf="1m")
         async for msg in s:
             if msg["type"] == "event":
