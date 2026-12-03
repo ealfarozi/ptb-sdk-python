@@ -124,8 +124,10 @@ class _Base:
         bh.balance_after = b.get("balance_after")
         bh.free = b.get("free")
         bh.rule = b.get("rule")
+        # POST /batch answers {status, results, billing} without a "data" envelope: expose the rest as data.
+        data = body["data"] if "data" in body else {k: v for k, v in body.items() if k not in ("billing", "meta", "request_id")} or None
         return Response(
-            data=body.get("data"),
+            data=data,
             meta=body.get("meta") or {},
             billing=bh,
             rate_limit=rl,
@@ -279,7 +281,7 @@ class PTB(_Endpoints):
         return self._transport.request(method, path, params, **kw)
 
     def raw(self, method: str, path: str, params: Optional[Mapping[str, Any]] = None) -> httpx.Response:
-        """Unparsed response, e.g. for ``format=csv``. No retries."""
+        """Unparsed response (no JSON parsing). No retries."""
         return self._transport.raw(method, path, params)
 
     def close(self) -> None:

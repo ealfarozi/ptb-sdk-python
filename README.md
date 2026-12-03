@@ -52,11 +52,11 @@ Setiap endpoint `/v1` punya method bertipe, dikelompokkan per awalan path:
 | `GET /compare` | `ptb.compare(symbols="BBCA,BBRI")` |
 | `POST /batch` | `ptb.batch({...})` |
 
-Daftar lengkap (68 operasi) ada di `ptb_sdk.OPERATIONS`. Parameter `from` ditulis `from_`. Bentuk `data` tiap respons punya `TypedDict` sendiri, jadi editor bisa melengkapi nama kolom.
+Daftar lengkap (69 operasi) ada di `ptb_sdk.OPERATIONS`. Parameter `from` ditulis `from_`. Bentuk `data` tiap respons punya `TypedDict` sendiri, jadi editor bisa melengkapi nama kolom.
 
 ### Paging
 
-Endpoint daftar mengembalikan maksimal 1.000 baris per halaman. Method `*_iter` mengikuti `meta.next_cursor` sampai habis dengan filter yang sama. Biayanya 1 Kredit per halaman.
+Endpoint daftar mengembalikan maksimal 1.000 baris per halaman. Method `*_iter` mengikuti `meta.next_cursor` sampai habis dengan filter yang sama. Biayanya 1 Kredit per halaman, kecuali data trade sesi hari ini (`trades`, `trades/summary`, `orderflow`, `big-trades`, `volume-profile`, `auction`, `flow-summary`, `pressure`): ditagih 5 Kredit per 1.000 trade yang belum dibayar (minimal 5 per request), dan trade yang sudah dibayar dipakai bersama per akun + saham + hari.
 
 ```python
 for t in ptb.stocks.trades_iter("BBCA", date="2026-11-26", fields="time,price,lots,side"):
@@ -112,12 +112,12 @@ async def main():
 asyncio.run(main())
 ```
 
-Kalau koneksi putus, SDK menyambung ulang dengan backoff, mengirim `resume` dari `seq` terakhir per saham, lalu `subscribe` lagi. `ping` dikirim saat koneksi diam. Pesan `{"type":"error"}` (misalnya `insufficient_credits`) diteruskan ke loop. Pakai `raise_errors=True` kalau ingin error itu dilempar sebagai `StreamError`. Channel yang tersedia: `trades`, `orderflow`, `orderbook`, `heatmap`, `bigtrades`, `bookevents`, `quote`, `index`, `market`, `picks`.
+Kalau koneksi putus, SDK menyambung ulang dengan backoff lalu `subscribe` lagi ke semua channel. Hanya channel `trades` yang di-`resume` dari `seq` terakhir per saham (trade yang dikirim ulang ditagih 5 Kredit per 1.000); channel lain cukup di-subscribe ulang dan melanjutkan dari data live. `ping` dikirim saat koneksi diam. Pesan `{"type":"error"}` (misalnya `insufficient_credits`) diteruskan ke loop. Pakai `raise_errors=True` kalau ingin error itu dilempar sebagai `StreamError`. Channel yang tersedia: `trades`, `orderflow`, `orderbook`, `heatmap`, `bigtrades`, `bookevents`, `quote`, `index`, `market`, `picks`.
 
 ### Async dan lain-lain
 
 - `AsyncPTB` punya method yang sama dengan `PTB`, dipanggil dengan `await` (`async for` untuk `*_iter`).
-- `ptb.raw("GET", "/market/eod", {"format": "csv"})` mengembalikan respons mentah, misalnya untuk CSV.
+- `ptb.raw("GET", "/market/eod", {"date": "2026-11-26"})` mengembalikan respons mentah (tanpa parsing dan retry).
 - `ptb.request("GET", "/path-baru")` memanggil endpoint yang belum ada di SDK.
 - `PTB_BASE_URL` dan `PTB_STREAM_URL` mengganti URL default (berguna untuk mock).
 
@@ -149,14 +149,14 @@ print(q.data["last"], q.billing.credits_charged, q.billing.balance_after)
 
 ### Features
 
-- **Every `/v1` endpoint** as a typed method, grouped by path prefix (`ptb.stocks.*`, `ptb.market.*`, `ptb.indices.*`, ...). `ptb_sdk.OPERATIONS` maps all 68 operations. `from` is spelled `from_`.
-- **Paging:** `*_iter` methods follow `meta.next_cursor` (1,000 rows and 1 Kredit per page) with the same filters.
+- **Every `/v1` endpoint** as a typed method, grouped by path prefix (`ptb.stocks.*`, `ptb.market.*`, `ptb.indices.*`, ...). `ptb_sdk.OPERATIONS` maps all 69 operations. `from` is spelled `from_`.
+- **Paging:** `*_iter` methods follow `meta.next_cursor` (1,000 rows and 1 Kredit per page) with the same filters. Exception: today's trade data (`trades`, `trades/summary`, `orderflow`, `big-trades`, `volume-profile`, `auction`, `flow-summary`, `pressure`) is billed 5 Kredit per 1,000 not-yet-paid trades (minimum 5 per request), shared per account + symbol + day.
 - **Credits:** `r.billing` exposes the `billing` block and the `X-PTB-Credits-Charged/Remaining` headers. `r.rate_limit` exposes the `RateLimit-*` headers.
 - **ETag:** pass `if_none_match=r.etag`. A 304 sets `r.not_modified=True`, returns `data=None`, and costs 0 Kredit.
 - **Retries:** 429, 5xx, 202 `data_preparing`, and network errors are retried with exponential backoff and jitter. `Retry-After` is honoured exactly.
 - **Idempotency:** every `POST` gets an automatic `Idempotency-Key`, reused across retries.
 - **Typed errors:** `InvalidParamsError`, `RangeTooLargeError`, `UnauthorizedError`, `InsufficientCreditsError`, `SymbolNotFoundError`, `RateLimitedError`, `DataPreparingError`, `ServerError`, and `ConnectionError`, all subclasses of `PTBError`, with `code`, `docs_url`, and `request_id`.
-- **WebSocket:** `Stream` supports subscribe/unsubscribe/resume, reconnects automatically, resumes from the last `seq` per symbol, and pings when idle.
+- **WebSocket:** `Stream` supports subscribe/unsubscribe/resume, reconnects automatically, and pings when idle. Only `trades` is resumed from the last `seq` per symbol (resent trades cost 5 Kredit per 1,000); other channels are simply re-subscribed.
 - **Async:** `AsyncPTB` has the same API with `await`.
 
 See [`examples/`](examples).

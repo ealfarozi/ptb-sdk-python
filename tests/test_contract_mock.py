@@ -42,7 +42,8 @@ def test_endpoint_against_mock(method, path, op):
     res = fn(*args, **kw)
     assert res.status == 200
     assert res.data is not None
-    assert res.billing.credits_charged is not None
+    # /quota/estimate is free and carries no billing block; the credit header is always present.
+    assert res.billing.charged is not None
     assert res.billing.header_charged is not None
 
 

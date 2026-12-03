@@ -1,8 +1,10 @@
 """WebSocket client for ``wss://api.papertobillion.com/v1/stream``.
 
 Keeps the subscription set and the last ``seq`` per (channel, symbol). After a
-dropped connection it reconnects with backoff and sends ``resume`` from the last
-``seq`` it saw, so no trade is skipped (missed trades are billed per the catalog).
+dropped connection it reconnects with backoff and re-subscribes every channel.
+For ``trades`` (the only channel the server can resume) it first sends ``resume``
+from the last ``seq`` it saw, so no trade is skipped (resent trades are billed
+5 credits per 1,000). Other channels simply continue from the live feed.
 """
 
 from __future__ import annotations
@@ -20,8 +22,8 @@ DEFAULT_STREAM_URL = "wss://api.papertobillion.com/v1/stream"
 
 #: Channels defined in spec/asyncapi.json
 CHANNELS = ("trades", "orderflow", "orderbook", "heatmap", "bigtrades", "bookevents", "quote", "index", "market", "picks")
-#: Channels whose events carry a per-symbol ``seq`` that can be resumed
-RESUMABLE = ("trades", "orderflow", "bigtrades", "bookevents", "orderbook", "heatmap", "quote", "index")
+#: Channels the server accepts ``op: resume`` for (it answers ``invalid_resume`` for any other)
+RESUMABLE = ("trades",)
 
 
 class StreamError(_errors.PTBError):
@@ -101,7 +103,12 @@ class Stream:
         await self._send_if_open(self._op("unsubscribe", channel, syms, tf, {}))
 
     async def resume(self, channel: str, symbol: str, from_seq: int) -> None:
-        """Explicitly resume one symbol from ``from_seq`` (normally automatic)."""
+        """Explicitly resume one ``trades`` symbol from ``from_seq`` (normally automatic).
+
+        Only the ``trades`` channel can be resumed; other channels raise ``ValueError``.
+        """
+        if channel not in RESUMABLE:
+            raise ValueError(f"resume is only supported for channel 'trades', not {channel!r}")
         self.last_seq[(channel, symbol.upper())] = from_seq
         await self._send_if_open({"op": "resume", "channel": channel, "symbol": symbol.upper(), "from_seq": from_seq})
 
@@ -189,7 +196,7 @@ class Stream:
                 raise _errors.UnauthorizedError("stream: key rejected", status=401) from e
             return
         self.connects += 1
-        # Same order as the official guide: resume what we already saw, then subscribe everything.
+        # Same order as the official guide: resume trades we already saw, then subscribe everything.
         for (ch, tf), syms in list(self._subs.items()):
             for s in sorted(syms):
                 seq = self.last_seq.get((ch, s))

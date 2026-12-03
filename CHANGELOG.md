@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.2.1 — 2026-12-03
+
+Synced with the current PTB Public API contract (69 operations).
+
+- New: `GET /brokers/foreign` (foreign broker list) as `brokers.foreign`.
+- New: `date` parameter on `stocks.orderbook`.
+- Breaking: parameters the server never supported have been removed (the server ignored them):
+  - `format` on every endpoint (the API returns JSON only; no CSV).
+  - `use_net` on `brokers.stalker`; `from`/`to`/`metrics` on `compare`; `since` on `indices.ihsg_flow`;
+    `from`/`to`/`sort` on `market.foreign_flow_stocks`; `board` on `market.most_active` and `stocks.trades`;
+    `date`/`only_conversions` on `market.scripless`; `days`/`month` on `picks.stats`; `group_by` on
+    `stocks.brokers_summary`; `from`/`to`/`sort`/`order` on `stocks.corporate_actions`; `big`/`days` on
+    `stocks.orderflow`; `include` on `stocks.profile`; `view` on `stocks.scripless`; `indicators` on
+    `stocks.technical`; `days`/`mode`/`tick` on `stocks.volume_profile`.
+  - `limit`/`cursor` on `stocks.heatmap` (REST heatmap serves finished sessions only, in one response).
+- Breaking: enums narrowed to what the server accepts: `stocks.ohlcv` interval `1d` only; `indices.get` interval
+  `1d` or `1m`; `board` is `RG`, `NG` or `TN` (no `ALL`) on `market.eod` and `stocks.ohlcv`; `indices.ihsg_flow`
+  step 60 to 3600 seconds.
+- Default `order` is `desc` on every endpoint except `market.eod` (`asc`).
+- Response shapes follow the contract: several list endpoints (reference, indices, radar, rankings, most-active)
+  now return arrays; `market.bubbles`, `market.net_flow`, `indices.ihsg_flow`, `stocks.big_trades`,
+  `stocks.volume_profile` and `brokers.stalker` return one object, so their cursor iterators were removed
+  (as were the iterators for `stocks.heatmap` and `stocks.scripless`);
+  `reference.stocks` gained an iterator.
+- Generator: response fields the contract types as `integer` but documents as decimals (`change_pct` on OHLCV,
+  most-active and pre-market auction, `delta_pct`/`vwap` on order flow and big trades, `pct_outstanding`, sector
+  `pressure`) are typed as floating-point numbers, so real responses decode correctly.
+- WebSocket: automatic resume after reconnect is sent only for `trades`, the only channel the server can resume
+  (it answered `invalid_resume` for the others). Other channels are re-subscribed and continue from live data.
+  `Stream.resume()` on another channel raises `ValueError`.
+- Fix: `batch()` now exposes `status` and `results` in `r.data` (the batch response has no `data` envelope, so `r.data` was always `None`).
+- Packaging: dropped the "proposed name" note from `pyproject.toml` (`ptb-sdk` is published).
+- Docs: today's trade data is billed 5 credits per 1,000 unpaid trades (min 5 per request), shared per
+  account + symbol + day; resume costs 5 credits per 1,000 resent trades; CSV mention removed.
+
 ## 0.2.0 — 2026-12-02
 
 Synced with the current PTB Public API contract (68 operations).
@@ -16,7 +51,7 @@ Synced with the current PTB Public API contract (68 operations).
 
 - Security: require `anyio>=4.14.2` on Python 3.10+ (transitive via httpx) to exclude known CVEs.
 
-## 0.1.0 (unreleased)
+## 0.1.0 — 2026-11-28
 
 - First version, generated from the PTB Public API contract (OpenAPI 1.0.0, AsyncAPI 1.0.0).
 - Typed client for all 71 `/v1` operations, cursor paging iterators, retries with backoff honouring `Retry-After`,

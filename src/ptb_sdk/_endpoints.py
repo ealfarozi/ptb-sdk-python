@@ -16,539 +16,967 @@ if TYPE_CHECKING:  # pragma: no cover
 
 
 class AccountData(TypedDict, total=False):
+    free: bool  # true bila akun tidak dipotong Kredit (superadmin atau akun yang ditandai gratis); akun gratis memakai minimal batas paket Business
+    plan: str  # Paket API aktif: prepaid (tanpa langganan), dev, pro, business, enterprise
+    rate_limit: AccountDataRateLimit  # Batas pemakaian akun sesuai paket (atau batas khusus kontrak)
     user_id: str  # ID akun
-    plan: str  # prepaid|dev|pro|business
-    plan_renews_at: str  # Tanggal reset kuota bulanan berikutnya (paket tahunan)
-    rate_limit: Dict[str, Any]  # Batas per menit, request berat, koneksi WS, saham live bersamaan, item batch
-    free: bool  # Akun gratis (superadmin/free): tidak dipotong kredit
+
+class AccountDataRateLimit(TypedDict, total=False):
+    requests_per_minute: int  # Maksimal request per menit untuk akun ini
+    burst_per_second: int  # Maksimal request per detik (lonjakan singkat)
+    heavy_concurrent: int  # Maksimal request berat yang berjalan bersamaan
+    ws_connections: int  # Maksimal koneksi WebSocket bersamaan
+    live_symbols: int  # Maksimal saham live yang di-subscribe bersamaan; 0 = tanpa batas (semua saham)
+    batch_items: int  # Maksimal item dalam satu POST /batch
+    keys: int  # Maksimal API key aktif untuk akun ini
 
 class AccountBalanceData(TypedDict, total=False):
     total: int  # Kredit yang bisa dipakai sekarang
-    monthly: Dict[str, Any]  # Kuota bulanan: granted, used, resets_at
-    prepaid: List[Dict[str, Any]]  # Lot prepaid: credits, remaining, purchased_at, expires_at (FIFO)
+    prepaid: List[str]  # Lot prepaid: credits, remaining, purchased_at, expires_at (FIFO)
     reserved: int  # Kredit yang sedang ditahan request berjalan
 
 class AccountUsageDataItem(TypedDict, total=False):
-    request_id: str  # ID request
-    at: str  # Waktu
+    at: str  # Waktu request, ISO 8601 WIB
+    cache_hit: bool  # true bila halaman sama diambil ulang dalam 60 detik (tidak ditagih)
+    channel: str  # Jalur request: rest (HTTP) atau ws (koneksi WebSocket /v1/stream)
+    credits: int  # Kredit yang dipotong request ini
+    duration_ms: int  # Durasi (ms)
     key_id: str  # Key yang dipakai
     path: str  # Endpoint/channel
-    channel: str  # rest|ws
-    status: int  # Kode HTTP
-    credits: int  # Kredit dipotong
-    cache_hit: bool  # Dari cache
-    duration_ms: int  # Durasi (ms)
-    rule: str  # Aturan tagihan
+    request_id: str  # ID request
+    status: int  # Kode status HTTP respons
 
 class QuotaEstimateData(TypedDict, total=False):
-    total_max: int  # Jumlah biaya maksimal
-    pricing_version: str  # Versi tarif
+    free: bool  # true bila akun tidak dipotong Kredit; perkiraan biaya tetap dihitung
+    items: List[QuotaEstimateDataItemsItem]  # Perkiraan biaya per item, urut sesuai permintaan
+    pricing_version: str  # Versi tarif yang dipakai menghitung (YYYY-MM-DD)
+    total_max: int  # Jumlah credits_max semua item (Kredit)
+
+class QuotaEstimateDataItemsItem(TypedDict, total=False):
+    credits_max: int  # Biaya maksimal item ini (Kredit)
+    id: str  # ID item seperti yang dikirim
+    path: str  # Path endpoint item seperti yang dikirim
 
 class MeWatchlistData(TypedDict, total=False):
-    symbols: List[Dict[str, Any]]  # Kode saham bertanda bintang
-    updated_at: str  # Terakhir diubah
+    symbols: List[str]  # Kode saham yang diberi bintang di Watchlist akun (dibagi dengan menu Net Flow di web); kosong bila belum ada
 
-class ReferenceStocksData(TypedDict, total=False):
+class ReferenceStocksDataItem(TypedDict, total=False):
+    change_pct: float  # Perubahan harga terakhir terhadap penutupan sebelumnya (%)
     code: str  # Kode
+    labels: Optional[List[Any]]  # Label saham, mis. SYARIAH atau keanggotaan indeks seperti LQ45; null bila tidak ada label
+    last: int  # Harga terakhir di daftar pasar (Rp)
+    logo_url: str  # URL gambar logo emiten (PNG) di papertobillion.com; null bila tidak ada atau bukan saham biasa
     name: str  # Nama emiten
     sector: str  # Sektor
-    sub_sector: str  # Sub-sektor
-    market_cap: float  # Kapitalisasi (Rp)
-    logo_url: str  # Logo
-    notations: List[Dict[str, Any]]  # Notasi khusus BEI
+    sub_sector: str  # Sub-sektor IDX-IC; string kosong bila belum terisi
+    value: int  # Nilai transaksi hari ini/sesi terakhir (Rp)
+    volume: int  # Volume transaksi hari ini/sesi terakhir (lembar)
 
-class ReferenceBrokersData(TypedDict, total=False):
+class ReferenceBrokersDataItem(TypedDict, total=False):
     code: str  # Kode broker
-    name: str  # Nama
-    type: str  # foreign|local
+    name: str  # Nama anggota bursa
+    type: str  # foreign = broker asing, local = broker lokal
 
-class ReferenceIndicesData(TypedDict, total=False):
-    code: str  # Kode indeks
-    name: str  # Nama
+class ReferenceIndicesDataItem(TypedDict, total=False):
+    code: str  # Kode indeks yang punya data di sesi terakhir; komposit ditulis IHSG
 
-class ReferenceSectorsData(TypedDict, total=False):
+class ReferenceSectorsDataItem(TypedDict, total=False):
     sector: str  # Sektor
-    sub_sectors: List[Dict[str, Any]]  # Sub-sektor
+    sub_sectors: List[str]  # Sub-sektor dalam sektor ini, urut abjad
 
-class ReferenceCalendarData(TypedDict, total=False):
-    date: str  # Tanggal
-    trading: bool  # Hari bursa
-    holiday: str  # Nama libur bila ada
+class ReferenceCalendarDataItem(TypedDict, total=False):
+    date: str  # Tanggal kalender (YYYY-MM-DD), setiap hari dalam rentang
+    trading: bool  # true bila hari bursa (bukan akhir pekan/libur bursa)
 
 class MarketEodDataItem(TypedDict, total=False):
+    change: int  # close − prev (Rp); 0 bila prev 0
+    change_pct: float  # (close − prev) ÷ prev × 100, 2 desimal (%); 0 bila prev 0
+    close: int  # Harga penutupan; saat sesi berjalan = harga terakhir (Rp)
     code: str  # Kode
-    open: float  # Open
-    high: float  # High
-    low: float  # Low
-    close: float  # Close
-    prev: float  # Close sebelumnya
-    change: float  # Perubahan
-    change_pct: float  # Perubahan %
-    volume_lots: int  # Volume (lot)
-    value: float  # Nilai (Rp)
-    freq: int  # Frekuensi
-    foreign_buy: float  # Beli asing (Rp)
-    foreign_sell: float  # Jual asing (Rp)
+    date: str  # Tanggal sesi bursa, WIB (YYYY-MM-DD)
+    freq: int  # Frekuensi: jumlah transaksi di papan yang diminta (kali)
+    high: int  # Harga tertinggi (Rp)
+    low: int  # Harga terendah (Rp)
+    open: int  # Harga pembukaan (Rp)
+    prev: int  # Harga penutupan sesi sebelumnya (Rp)
+    value: int  # Nilai transaksi di papan yang diminta (Rp)
+    volume_lots: int  # Volume transaksi di papan yang diminta (lot; 1 lot = 100 lembar)
 
-class MarketMostActiveData(TypedDict, total=False):
+class MarketMostActiveDataItem(TypedDict, total=False):
+    change: int  # close − prev (Rp); 0 bila prev 0
+    change_pct: float  # (close − prev) ÷ prev × 100, 2 desimal (%); 0 bila prev 0
+    close: int  # Harga penutupan; saat sesi berjalan = harga terakhir (Rp)
     code: str  # Kode
-    last: float  # Harga terakhir
-    prev: float  # Prev
-    change: float
-    change_pct: float
-    open: float
-    high: float
-    low: float
-    volume_lots: int
-    value: float
-    freq: int
+    date: str  # Tanggal sesi bursa, WIB (YYYY-MM-DD)
+    freq: int  # Frekuensi: jumlah transaksi (kali)
+    high: int  # Harga tertinggi (Rp)
+    low: int  # Harga terendah (Rp)
+    open: int  # Harga pembukaan (Rp)
+    prev: int  # Harga penutupan sesi sebelumnya (Rp)
+    value: int  # Nilai transaksi papan reguler (Rp); hanya saham dengan nilai > 0
+    volume_lots: int  # Volume transaksi (lot; 1 lot = 100 lembar)
 
 class MarketMoversData(TypedDict, total=False):
-    gainers: List[Dict[str, Any]]  # Baris seperti most-active
-    losers: List[Dict[str, Any]]
+    gainers: List[MarketMoversDataGainersItem]  # Saham papan reguler dengan change_pct tertinggi (prev > 0, value > min_value); tidak ada bila type=loser
+    losers: List[MarketMoversDataLosersItem]  # Saham papan reguler dengan change_pct terendah (prev > 0, value > min_value); tidak ada bila type=gainer
 
-class MarketBubblesDataItem(TypedDict, total=False):
-    as_of: str  # Akhir jendela
-    phase: str  # pre_open|open|break|closed
-    window: str
-    unavailable: str  # Alasan bila jendela belum punya nilai
+class MarketMoversDataGainersItem(TypedDict, total=False):
+    change: int  # close − prev (Rp)
+    change_pct: float  # (close − prev) ÷ prev × 100, 2 desimal (%)
+    close: int  # Harga penutupan; saat sesi berjalan = harga terakhir (Rp)
+    code: str  # Kode saham BEI (4 huruf), kecuali disebut lain
+    date: str  # Tanggal sesi bursa, WIB (YYYY-MM-DD)
+    freq: int  # Frekuensi: jumlah transaksi (kali)
+    high: int  # Harga tertinggi (Rp)
+    low: int  # Harga terendah (Rp)
+    open: int  # Harga pembukaan (Rp)
+    prev: int  # Harga penutupan sesi sebelumnya (Rp)
+    value: int  # Nilai transaksi (Rp)
+    volume_lots: int  # Volume transaksi (lot; 1 lot = 100 lembar)
 
-class MarketNetFlowDataItem(TypedDict, total=False):
-    as_of: str
-    phase: str  # pre_open|open|break|closed
+class MarketMoversDataLosersItem(TypedDict, total=False):
+    change: int  # close − prev (Rp)
+    change_pct: float  # (close − prev) ÷ prev × 100, 2 desimal (%)
+    close: int  # Harga penutupan; saat sesi berjalan = harga terakhir (Rp)
+    code: str  # Kode saham BEI (4 huruf), kecuali disebut lain
+    date: str  # Tanggal sesi bursa, WIB (YYYY-MM-DD)
+    freq: int  # Frekuensi: jumlah transaksi (kali)
+    high: int  # Harga tertinggi (Rp)
+    low: int  # Harga terendah (Rp)
+    open: int  # Harga pembukaan (Rp)
+    prev: int  # Harga penutupan sesi sebelumnya (Rp)
+    value: int  # Nilai transaksi (Rp)
+    volume_lots: int  # Volume transaksi (lot; 1 lot = 100 lembar)
+
+class MarketBubblesData(TypedDict, total=False):
+    as_of: str  # Akhir jendela data, ISO 8601 WIB
+    phase: str  # Fase sesi saat data dibuat: open, break (istirahat), pre_open, closed
+    rows: List[MarketBubblesDataRowsItem]  # Satu baris per saham papan reguler
+    window: str  # Jendela yang dipakai (sama dengan parameter window)
+
+class MarketBubblesDataRowsItem(TypedDict, total=False):
+    aggressive_value: int  # HAKA + HAKI dalam jendela (Rp); syarat ketersediaan sama dengan delta_value
+    change_pct: float  # Perubahan last terhadap ref_price (%); tidak ada bila harga acuan tak diketahui
+    delta_pct: float  # delta_value ÷ aggressive_value × 100 (%); tidak ada bila aggressive_value 0 atau delta tidak tersedia
+    delta_value: int  # HAKA − HAKI dalam jendela (Rp). Tidak ada untuk 5D/20D atau bila data trade belum mencakup ≥ 95% volume hari ini
+    freq: int  # Jumlah transaksi hari ini (kali); hanya window=1D
+    last: int  # Harga terakhir; untuk jendela detik/menit = harga transaksi terakhir di jendela bila ada (Rp)
+    no_trade: bool  # true bila tidak ada transaksi dalam jendela
+    ref_price: int  # Harga acuan perubahan: 1D = prev; jendela detik/menit = harga terakhir sebelum jendela; 5D/20D = close N sesi lalu (Rp). Tidak ada bila tak diketahui
+    rvol: float  # Volume hari ini ÷ (rata-rata volume hingga 20 sesi sebelumnya × porsi sesi yang sudah berjalan), kali. Tidak ada bila riwayat < 10 sesi atau sesi baru < 2% berjalan
+    symbol: str  # Kode saham BEI (4 huruf)
+    value: int  # Nilai transaksi dalam jendela; 5D/20D = jumlah nilai N sesi termasuk hari ini (Rp)
+    volume: int  # Volume dalam jendela; 5D/20D = jumlah N sesi termasuk hari ini (lembar)
+    vwap: float  # VWAP sepanjang hari: nilai ÷ volume hari ini (Rp), apa pun jendelanya
+
+class MarketNetFlowData(TypedDict, total=False):
+    as_of: str  # Waktu data terakhir dihitung, ISO 8601 WIB
+    phase: str  # Fase sesi saat data dibuat: open, break (istirahat), pre_open, closed
+    rows: List[MarketNetFlowDataRowsItem]  # Satu baris per saham papan reguler yang bertransaksi hari itu
+
+class MarketNetFlowDataRowsItem(TypedDict, total=False):
+    auction_value: int  # Nilai transaksi lelang pembukaan/penutupan tanpa agresor (Rp); HAKA + HAKI + lelang = nilai transaksi saham
+    big_buy: int  # Jumlah Big Trade sisi beli: order agresif bernilai ≥ ambang p99 saham sesi itu (kali)
+    big_sell: int  # Jumlah Big Trade sisi jual: order agresif bernilai ≥ ambang p99 saham sesi itu (kali)
+    big_trade_min_value: int  # Ambang Big Trade saat ini: persentil 99 nilai order agresif saham sesi itu (Rp); 0 bila belum ada
+    buy_value: int  # Nilai HAKA: pembeli menyambar offer (Rp)
+    change_pct: float  # Perubahan harga terakhir terhadap prev, 2 desimal (%)
+    last: int  # Harga transaksi terakhir (Rp)
+    last_trade_time: str  # Waktu transaksi terakhir saham, ISO 8601 WIB; tidak ada bila belum bertransaksi
+    net_value: int  # buy_value − sell_value (Rp); positif = tekanan beli
+    sell_value: int  # Nilai HAKI: penjual menyambar bid (Rp)
+    symbol: str  # Kode saham BEI (4 huruf)
 
 class MarketForeignFlowData(TypedDict, total=False):
-    today: Dict[str, Any]  # Sesi terakhir di rentang: {date, net_value, net_regular, net_nego} (Rp)
-    weekly: Dict[str, Any]  # {days, net_value}: 5 sesi terakhir
-    monthly: Dict[str, Any]  # {days, net_value}: 20 sesi terakhir
-    period: Dict[str, Any]  # {days, net_value}: seluruh rentang
-    history: List[Dict[str, Any]]  # {date, net_value, net_regular, net_nego} terbaru dulu
-    top_accumulation: List[Dict[str, Any]]  # {code, name, price, change_pct, value}: net beli asing RG per saham di rentang
-    top_distribution: List[Dict[str, Any]]  # Sama, net jual (value positif)
+    history: List[MarketForeignFlowDataHistoryItem]  # Net asing seluruh pasar per sesi dalam rentang, terbaru dulu
+    monthly: MarketForeignFlowDataMonthly  # Akumulasi 20 sesi terbaru dalam rentang
+    period: MarketForeignFlowDataPeriod  # Akumulasi seluruh sesi dalam rentang
+    to: str  # Akhir rentang yang dipakai (YYYY-MM-DD)
+    today: MarketForeignFlowDataToday  # Sesi terbaru dalam rentang (bukan selalu hari ini); date null dan nilai 0 bila rentang kosong
+    top_accumulation: List[MarketForeignFlowDataTopAccumulationItem]  # Maks 10 saham dengan net beli asing papan reguler terbesar di rentang
+    top_distribution: List[MarketForeignFlowDataTopDistributionItem]  # Maks 10 saham dengan net jual asing papan reguler terbesar di rentang
+    weekly: MarketForeignFlowDataWeekly  # Akumulasi 5 sesi terbaru dalam rentang
+
+class MarketForeignFlowDataHistoryItem(TypedDict, total=False):
+    date: str  # Tanggal sesi bursa, WIB (YYYY-MM-DD)
+    net_nego: int  # Net asing papan negosiasi sesi itu (Rp)
+    net_regular: int  # Net asing papan reguler sesi itu (Rp)
+    net_value: int  # Net asing sesi itu, papan reguler + negosiasi: nilai beli asing − jual asing (Rp)
+
+class MarketForeignFlowDataMonthly(TypedDict, total=False):
+    days: int  # Jumlah sesi yang dijumlahkan (maks 20)
+    net_value: int  # Jumlah net asing (RG + NG) 20 sesi terbaru dalam rentang (Rp)
+
+class MarketForeignFlowDataPeriod(TypedDict, total=False):
+    days: int  # Jumlah sesi bursa dalam rentang
+    net_value: int  # Jumlah net asing (RG + NG) seluruh rentang (Rp)
+
+class MarketForeignFlowDataToday(TypedDict, total=False):
+    date: str  # Tanggal sesi bursa, WIB (YYYY-MM-DD)
+    net_nego: int  # Net asing papan negosiasi sesi itu (Rp)
+    net_regular: int  # Net asing papan reguler sesi itu (Rp)
+    net_value: int  # Net asing sesi itu, papan reguler + negosiasi: nilai beli asing − jual asing (Rp)
+
+class MarketForeignFlowDataTopAccumulationItem(TypedDict, total=False):
+    change_pct: float  # Perubahan harga penutupan sesi terakhir rentang terhadap prev (%); tidak ada bila saham tanpa data harian sesi itu
+    code: str  # Kode saham BEI (4 huruf), kecuali disebut lain
+    name: str  # Nama emiten; string kosong bila tidak ada di daftar saham
+    price: int  # Harga penutupan papan reguler pada sesi terakhir rentang (Rp); tidak ada bila saham tanpa data harian sesi itu
+    value: int  # Net beli asing kumulatif saham ini di seluruh rentang (Rp, positif)
+
+class MarketForeignFlowDataTopDistributionItem(TypedDict, total=False):
+    change_pct: float  # Perubahan harga penutupan sesi terakhir rentang terhadap prev (%); tidak ada bila saham tanpa data harian sesi itu
+    code: str  # Kode saham BEI (4 huruf), kecuali disebut lain
+    name: str  # Nama emiten; string kosong bila tidak ada di daftar saham
+    price: int  # Harga penutupan papan reguler pada sesi terakhir rentang (Rp); tidak ada bila saham tanpa data harian sesi itu
+    value: int  # Net jual asing kumulatif saham ini di seluruh rentang, ditulis positif (Rp)
+
+class MarketForeignFlowDataWeekly(TypedDict, total=False):
+    days: int  # Jumlah sesi yang dijumlahkan (maks 5)
+    net_value: int  # Jumlah net asing (RG + NG) 5 sesi terbaru dalam rentang (Rp)
 
 class MarketForeignFlowStocksDataItem(TypedDict, total=False):
-    code: str
-    foreign_buy: float  # Rp
-    foreign_sell: float  # Rp
-    foreign_net: float  # Rp
-    close: float
-    change_pct: float
+    code: str  # Kode saham BEI (4 huruf), kecuali disebut lain
+    foreign_buy: int  # Nilai beli investor asing di papan `meta.board` pada sesi itu (Rp)
+    foreign_net: int  # foreign_buy − foreign_sell (Rp); positif = net beli asing
+    foreign_sell: int  # Nilai jual investor asing di papan `meta.board` pada sesi itu (Rp)
 
 class MarketFlowData(TypedDict, total=False):
-    aggression_net: float  # Σ HAKA − Σ HAKI anggota IHSG (Rp)
-    haka_value: float  # Σ HAKA (Rp)
-    haki_value: float  # Σ HAKI (Rp)
-    universe: str  # ihsg|market
-    foreign_today: Dict[str, Any]  # {date, net_value, net_regular, net_nego}
-    foreign_week: float  # 5 sesi
-    foreign_month: float  # 20 sesi
-    foreign_history: List[Dict[str, Any]]  # 20 hari
-    top_accumulation: List[Dict[str, Any]]
-    top_distribution: List[Dict[str, Any]]
+    aggression_net: int  # haka_value − haki_value (Rp); null bila data agresi tidak tersedia
+    date: str  # Tanggal sesi yang diminta (YYYY-MM-DD)
+    foreign_history: List[MarketFlowDataForeignHistoryItem]  # Net asing per sesi, hingga 20 sesi terbaru dalam 30 hari kalender s.d. date, terbaru dulu
+    foreign_month: int  # Jumlah net asing (RG + NG) hingga 20 sesi terbaru dalam 30 hari kalender s.d. date (Rp)
+    foreign_today: MarketFlowDataForeignToday  # Net asing seluruh pasar sesi terbaru ≤ date (RG + NG)
+    foreign_week: int  # Jumlah net asing (RG + NG) 5 sesi terbaru s.d. date (Rp)
+    haka_value: int  # Σ nilai HAKA saham dalam universe sepanjang sesi (Rp); null bila data agresi tidak tersedia
+    haki_value: int  # Σ nilai HAKI saham dalam universe sepanjang sesi (Rp); null bila data agresi tidak tersedia
+    top_accumulation: List[MarketFlowDataTopAccumulationItem]  # Maks 10 saham dengan net beli asing papan reguler terbesar dalam 30 hari kalender s.d. date
+    top_distribution: List[MarketFlowDataTopDistributionItem]  # Maks 10 saham dengan net jual asing papan reguler terbesar dalam 30 hari kalender s.d. date
+    universe: str  # Cakupan saham untuk HAKA/HAKI: IHSG (konstituen resmi pada tanggal itu) atau MARKET (semua saham papan reguler bila daftar konstituen tidak mencakup tanggal itu); null bila data agresi tidak tersedia
+
+class MarketFlowDataForeignHistoryItem(TypedDict, total=False):
+    date: str  # Tanggal sesi yang diminta (YYYY-MM-DD)
+    net_nego: int  # Net asing papan negosiasi sesi itu (Rp)
+    net_regular: int  # Net asing papan reguler sesi itu (Rp)
+    net_value: int  # Net asing sesi itu, papan reguler + negosiasi: nilai beli asing − jual asing (Rp)
+
+class MarketFlowDataForeignToday(TypedDict, total=False):
+    date: str  # Tanggal sesi yang diminta (YYYY-MM-DD)
+    net_nego: int  # Net asing papan negosiasi sesi itu (Rp)
+    net_regular: int  # Net asing papan reguler sesi itu (Rp)
+    net_value: int  # Net asing sesi itu, papan reguler + negosiasi: nilai beli asing − jual asing (Rp)
+
+class MarketFlowDataTopAccumulationItem(TypedDict, total=False):
+    change_pct: float  # Perubahan harga penutupan sesi terakhir rentang terhadap prev (%); tidak ada bila saham tanpa data harian sesi itu
+    code: str  # Kode saham BEI (4 huruf), kecuali disebut lain
+    name: str  # Nama emiten; string kosong bila tidak ada di daftar saham
+    price: int  # Harga penutupan papan reguler pada sesi terakhir rentang (Rp); tidak ada bila saham tanpa data harian sesi itu
+    value: int  # Net beli asing kumulatif saham ini di seluruh rentang (Rp, positif)
+
+class MarketFlowDataTopDistributionItem(TypedDict, total=False):
+    change_pct: float  # Perubahan harga penutupan sesi terakhir rentang terhadap prev (%); tidak ada bila saham tanpa data harian sesi itu
+    code: str  # Kode saham BEI (4 huruf), kecuali disebut lain
+    name: str  # Nama emiten; string kosong bila tidak ada di daftar saham
+    price: int  # Harga penutupan papan reguler pada sesi terakhir rentang (Rp); tidak ada bila saham tanpa data harian sesi itu
+    value: int  # Net jual asing kumulatif saham ini di seluruh rentang, ditulis positif (Rp)
 
 class MarketActionData(TypedDict, total=False):
-    interval: str
-    bars: List[Dict[str, Any]]  # {time, ihsg, up, down, unchanged, breadth, aggression_pct}
+    bars: List[MarketActionDataBarsItem]  # Satu bar per interval sepanjang sesi, urut waktu
+    interval: str  # Interval bar yang dipakai: 1m, 5m, atau 15m
+
+class MarketActionDataBarsItem(TypedDict, total=False):
+    aggression_pct: float  # (HAKA − HAKI) ÷ (HAKA + HAKI) × 100 dalam bar, saham anggota IHSG (atau seluruh pasar bila konstituen tak tersedia), 2 desimal (%); null bila tidak ada data agresi
+    breadth: int  # up − down pada menit terakhir bar
+    down: int  # Jumlah saham turun pada menit terakhir bar
+    ihsg: float  # Level IHSG pada menit terakhir bar (poin)
+    time: str  # Awal bar, ISO 8601 WIB
+    unchanged: int  # Jumlah saham tidak berubah pada menit terakhir bar
+    up: int  # Jumlah saham naik pada menit terakhir bar
 
 class MarketPremarketAuctionData(TypedDict, total=False):
-    date: str
-    slot: str  # HH:MM
-    status: str
-    as_of: str
-    highest_iep_gap: List[Dict[str, Any]]  # {rank, code, prev, iep, iev_lots, change_pct, value}
-    lower_iep_gap: List[Dict[str, Any]]  # Sama
-    largest_auction_value: List[Dict[str, Any]]  # Sama
+    as_of: str  # Waktu data pre-opening diambil, ISO 8601
+    date: str  # Tanggal sesi (YYYY-MM-DD)
+    highest_iep_gap: List[MarketPremarketAuctionDataHighestIepGapItem]  # Saham dengan IEP tertinggi di atas prev (%), maks `limit` baris
+    largest_auction_value: List[MarketPremarketAuctionDataLargestAuctionValueItem]  # Saham dengan perkiraan nilai lelang pre-opening terbesar, maks `limit` baris
+    lower_iep_gap: List[MarketPremarketAuctionDataLowerIepGapItem]  # Saham dengan IEP terendah di bawah prev (%), maks `limit` baris
+    slot: str  # Slot waktu pre-opening data ini, HH:MM WIB
+    status: str  # Status kelengkapan data slot, huruf kecil (mis. partial)
+
+class MarketPremarketAuctionDataHighestIepGapItem(TypedDict, total=False):
+    change_pct: float  # Selisih IEP terhadap prev (%)
+    code: str  # Kode saham BEI (4 huruf), kecuali disebut lain
+    iep: int  # Indicative Equilibrium Price: harga keseimbangan pre-opening pada slot (Rp)
+    iev_lots: int  # Indicative Equilibrium Volume: volume yang akan tertransaksi di harga IEP (lot; 1 lot = 100 lembar)
+    prev: int  # Harga penutupan sesi sebelumnya (Rp)
+    rank: int  # Peringkat (1 = teratas)
+    value: int  # Perkiraan nilai lelang pre-opening: IEP × IEV (Rp)
+
+class MarketPremarketAuctionDataLargestAuctionValueItem(TypedDict, total=False):
+    change_pct: float  # Selisih IEP terhadap prev (%)
+    code: str  # Kode saham BEI (4 huruf), kecuali disebut lain
+    iep: int  # Indicative Equilibrium Price: harga keseimbangan pre-opening pada slot (Rp)
+    iev_lots: int  # Indicative Equilibrium Volume: volume yang akan tertransaksi di harga IEP (lot; 1 lot = 100 lembar)
+    prev: int  # Harga penutupan sesi sebelumnya (Rp)
+    rank: int  # Peringkat (1 = teratas)
+    value: int  # Perkiraan nilai lelang pre-opening: IEP × IEV (Rp)
+
+class MarketPremarketAuctionDataLowerIepGapItem(TypedDict, total=False):
+    change_pct: float  # Selisih IEP terhadap prev (%)
+    code: str  # Kode saham BEI (4 huruf), kecuali disebut lain
+    iep: int  # Indicative Equilibrium Price: harga keseimbangan pre-opening pada slot (Rp)
+    iev_lots: int  # Indicative Equilibrium Volume: volume yang akan tertransaksi di harga IEP (lot; 1 lot = 100 lembar)
+    prev: int  # Harga penutupan sesi sebelumnya (Rp)
+    rank: int  # Peringkat (1 = teratas)
+    value: int  # Perkiraan nilai lelang pre-opening: IEP × IEV (Rp)
 
 class MarketScriplessDataItem(TypedDict, total=False):
-    id: str
-    code: str
-    event_date: str
-    event_type: str
-    holder_type: str  # Jenis pemegang (nama individu tidak dibuka)
-    new_scripless_lots: int
-    pct_outstanding: float
-    estimated_value: float  # Rp
-    magnitude: str
+    code: str  # Kode saham BEI (4 huruf), kecuali disebut lain
+    estimated_value: int  # Perkiraan nilai pasar saham scripless baru: lembar × harga acuan (Rp)
+    event_date: str  # Tanggal data kepemilikan yang memuat perubahan (YYYY-MM-DD)
+    event_type: str  # Klasifikasi perubahan: PURE_SCRIPLESS_CONVERSION (warkat → scripless murni), PARTIAL_SCRIPLESS_CONVERSION, OWNERSHIP_INCREASE_SCRIPLESS, OWNERSHIP_DECREASE_SCRIPLESS, SCRIP_DECREASE_WITH_TOTAL_DECREASE (transfer/restrukturisasi), NO_CHANGE, DATA_ANOMALY
+    holder_type: str  # Jenis pemegang saham (nama individu tidak dibuka); bisa kosong
+    id: str  # ID event (sidik jari baris data kepemilikan sumber)
+    magnitude: str  # Kelas ukuran menurut pct_outstanding: SMALL (< 1%), MEDIUM (1–< 5%), LARGE (5–10%), VERY_LARGE (> 10%); bukan sinyal arah
+    new_scripless_lots: int  # Saham baru berbentuk scripless pada event ini (lot)
+    pct_outstanding: float  # Saham scripless baru ÷ saham beredar × 100, 2 desimal (%)
 
-class MarketScriplessTopData(TypedDict, total=False):
-    code: str
-    value: float  # Nilai metrik
-    event_date: str  # Tanggal event (frequency: terakhir)
-    new_scripless_lots: int  # Lot (frequency: total)
-    event_count: int  # Hanya metric=frequency
-    pct_outstanding: float
-    estimated_value: float  # Rp
-
-class IndicesData(TypedDict, total=False):
-    code: str
-    open: float
-    high: float
-    low: float
-    close: float
-    prev: float
-    change_pct: float
-    value: float
-    up: int  # Naik
-    down: int  # Turun
-    unchanged: int
+class IndicesDataItem(TypedDict, total=False):
+    change_pct: float  # Perubahan level indeks terhadap prev (%)
+    close: float  # Level penutupan indeks; saat sesi berjalan = level terakhir (poin)
+    code: str  # Kode indeks (mis. IHSG, LQ45)
+    date: str  # Tanggal sesi bursa, WIB (YYYY-MM-DD)
+    down: int  # Jumlah saham anggota indeks yang turun
+    freq: int  # Frekuensi transaksi saham anggota indeks (kali)
+    high: float  # Level tertinggi indeks (poin)
+    low: float  # Level terendah indeks (poin)
+    open: float  # Level pembukaan indeks (poin)
+    prev: float  # Level penutupan indeks sesi sebelumnya (poin)
+    unchanged: int  # Jumlah saham anggota indeks yang tidak berubah
+    up: int  # Jumlah saham anggota indeks yang naik
+    value: int  # Nilai transaksi saham anggota indeks (Rp)
+    volume_lots: int  # Volume transaksi saham anggota indeks (lot; 1 lot = 100 lembar)
 
 class IndicesCodeDataItem(TypedDict, total=False):
-    time: str
-    open: float
-    high: float
-    low: float
-    close: float
-    volume_lots: int
-    value: float
-    up: int
-    down: int
+    change_pct: float  # Perubahan level indeks terhadap prev (%)
+    close: float  # Level penutupan indeks; saat sesi berjalan = level terakhir (poin)
+    date: str  # Tanggal sesi bursa, WIB (YYYY-MM-DD); interval=1m mengganti kolom ini dengan time per menit
+    down: int  # Jumlah saham anggota indeks yang turun
+    freq: int  # Frekuensi transaksi saham anggota indeks (kali)
+    high: float  # Level tertinggi indeks (poin)
+    low: float  # Level terendah indeks (poin)
+    open: float  # Level pembukaan indeks (poin)
+    prev: float  # Level penutupan indeks sesi sebelumnya (poin)
+    unchanged: int  # Jumlah saham anggota indeks yang tidak berubah
+    up: int  # Jumlah saham anggota indeks yang naik
+    value: int  # Nilai transaksi saham anggota indeks (Rp)
+    volume_lots: int  # Volume transaksi saham anggota indeks (lot; 1 lot = 100 lembar)
 
-class IndicesActivityData(TypedDict, total=False):
-    code: str
-    last: float
-    prev: float
-    change_pct: float
-    intraday: List[Dict[str, Any]]  # {time, close} per menit
+class IndicesActivityDataItem(TypedDict, total=False):
+    change_pct: float  # Perubahan level indeks terhadap prev (%)
+    code: str  # Kode indeks (mis. IHSG, LQ45)
+    intraday: List[IndicesActivityDataItemIntradayItem]  # Level indeks per menit sepanjang sesi: {time, close}
+    last: float  # Level indeks terakhir/penutupan sesi (poin)
+    prev: float  # Level penutupan indeks sesi sebelumnya (poin)
 
-class IndicesIhsgFlowDataItem(TypedDict, total=False):
-    time: str
-    haka_value: float
-    haki_value: float
-    unknown_value: float
-    auction_value: float
-    net_value: float
-    cumulative_net: float  # Σ net berjalan
-    advancers: int
-    decliners: int
-    pressure: float
-    big: List[Dict[str, Any]]  # Big Trade anggota IHSG: {code,time,price,value,side}
+class IndicesActivityDataItemIntradayItem(TypedDict, total=False):
+    close: float  # Level penutupan indeks di menit itu (poin)
+    time: str  # Awal menit, ISO 8601 zona WIB (+07:00)
 
-class IndicesIhsgContributorsData(TypedDict, total=False):
-    code: str
-    points: float  # Sumbangan poin IHSG
-    weight: float  # Bobot %
-    last: float
-    prev: float
-    change_pct: float
-    delta_value: float  # Agresi bersih (Rp)
-    turnover: float
-    sector: str
+class IndicesIhsgFlowData(TypedDict, total=False):
+    bars: List[IndicesIhsgFlowDataBarsItem]  # Bar aliran agresi per `step` detik untuk saham dalam universe
+    big: List[IndicesIhsgFlowDataBigItem]  # Big Trade (nilai ≥ persentil 99 saham itu) di saham universe: {code, time, price, value, side}
+    universe: str  # Cakupan saham: IHSG (daftar konstituen resmi tersedia untuk tanggal itu) atau MARKET (semua saham papan reguler)
+
+class IndicesIhsgFlowDataBarsItem(TypedDict, total=False):
+    active: int  # Jumlah saham yang punya transaksi HAKA/HAKI di bar ini
+    advancers: int  # Jumlah saham dengan delta (HAKA − HAKI) positif di bar ini (bukan harga naik)
+    auction_value: int  # Nilai transaksi dari sesi lelang (pra-pembukaan/penutupan), tanpa sisi agresor (Rp)
+    cumulative_net: int  # Akumulasi net_value dari bar pertama sesi sampai bar ini (Rp)
+    decliners: int  # Jumlah saham dengan delta (HAKA − HAKI) negatif di bar ini (bukan harga turun)
+    haka_value: int  # Nilai transaksi HAKA: pembeli menyambar offer (Rp)
+    haki_value: int  # Nilai transaksi HAKI: penjual menyambar bid (Rp)
+    net_value: int  # HAKA − HAKI di bar ini (Rp); positif = tekanan beli
+    time: str  # Awal bar, ISO 8601 zona WIB (+07:00)
+    unknown_value: int  # Nilai transaksi yang sisi agresornya tidak bisa ditentukan (Rp)
+
+class IndicesIhsgFlowDataBigItem(TypedDict, total=False):
+    code: str  # Kode saham BEI (4 huruf), kecuali disebut lain
+    price: int  # Harga transaksi (Rp)
+    side: str  # Sisi agresor: buy (HAKA, pembeli menyambar offer), sell (HAKI, penjual menyambar bid), auction (lelang), unknown
+    time: str  # Waktu transaksi, ISO 8601 zona WIB (+07:00)
+    value: int  # Nilai transaksi (Rp)
+
+class IndicesIhsgContributorsDataItem(TypedDict, total=False):
+    aggression_ratio: float  # Rasio agresi = delta_value ÷ turnover, antara −1 dan 1 (2 desimal); positif = dominan HAKA, 0 bila turnover 0
+    change_pct: float  # Perubahan harga terhadap prev (%)
+    code: str  # Kode saham anggota IHSG
+    delta_value: int  # HAKA − HAKI hari ini (Rp); positif = tekanan beli
+    last: int  # Harga terakhir (Rp)
+    points: float  # Sumbangan saham ini terhadap perubahan IHSG sejak penutupan sebelumnya (poin)
+    prev: int  # Harga penutupan sesi sebelumnya (Rp)
+    sector: str  # Sektor IDX-IC saham
+    turnover: int  # Nilai transaksi yang sisi agresornya diketahui, HAKA + HAKI (Rp); tanpa lelang dan transaksi tak terklasifikasi
+    weight: float  # Bobot saham di IHSG hari ini, dibekukan dari harga penutupan sebelumnya (%)
 
 class IndicesIhsgSectorsData(TypedDict, total=False):
-    sector: str
-    points: float
-    weight: float
-    change_pct: float
-    delta_value: float
-    turnover: float
-    pressure: float
-    up: int
-    down: int
-    total_points: float  # Σ poin semua sektor (di meta)
+    sectors: List[IndicesIhsgSectorsDataSectorsItem]  # Rincian per sektor IDX-IC, diurutkan menurut `sort`
+    total_points: float  # Σ poin semua sektor = perubahan IHSG hasil rekonstruksi (poin)
 
-class IndicesIhsgSectorsRotationData(TypedDict, total=False):
-    sector: str
-    change_pct: float  # Sumbu x
-    aggression_ratio: float  # delta/turnover, sumbu y
-    weight: float  # Ukuran gelembung
+class IndicesIhsgSectorsDataSectorsItem(TypedDict, total=False):
+    change_pct: float  # Perubahan harga sektor, rata-rata berbobot dari saham anggotanya (%)
+    delta_value: int  # Σ HAKA − HAKI saham sektor ini hari ini (Rp); positif = tekanan beli
+    down: int  # Jumlah saham sektor ini yang harganya turun dari prev
+    members: int  # Jumlah saham anggota IHSG di sektor ini
+    points: float  # Σ sumbangan poin IHSG saham di sektor ini (poin)
+    pressure: float  # Sumbangan sektor ke tekanan IHSG: Σ bobot (pecahan) × delta/turnover saham yang bertransaksi; positif = tekanan beli (2 desimal)
+    sector: str  # Sektor IDX-IC
+    turnover: int  # Nilai transaksi yang sisi agresornya diketahui, HAKA + HAKI (Rp); tanpa lelang dan transaksi tak terklasifikasi
+    up: int  # Jumlah saham sektor ini yang harganya naik dari prev
+    weight: float  # Σ bobot saham sektor ini di IHSG (%)
 
-class IndicesIhsgClustersData(TypedDict, total=False):
-    sector: str
-    turnover: float  # Σ turnover
-    stocks: List[Dict[str, Any]]  # {code, turnover, change_pct, delta_value}
+class IndicesIhsgSectorsRotationDataItem(TypedDict, total=False):
+    aggression_ratio: float  # Rasio agresi sektor = Σ delta ÷ Σ turnover HAKA+HAKI, −1 s.d. 1 (sumbu y)
+    change_pct: float  # Perubahan harga sektor, rata-rata berbobot (%) (sumbu x)
+    sector: str  # Sektor IDX-IC
+    weight: float  # Bobot sektor di IHSG (%) (ukuran gelembung)
 
-class IndicesPtbData(TypedDict, total=False):
-    code: str
-    last_date: str
-    active: bool
+class IndicesIhsgClustersDataItem(TypedDict, total=False):
+    sector: str  # Sektor IDX-IC; Lainnya bila saham tanpa sektor
+    stocks: List[IndicesIhsgClustersDataItemStocksItem]  # Saham sektor ini dengan turnover terbesar, maks `per_sector`: {code, turnover, change_pct, delta_value}
+    turnover: int  # Σ turnover HAKA+HAKI semua saham sektor ini yang bertransaksi (Rp), bukan hanya yang ditampilkan
+
+class IndicesIhsgClustersDataItemStocksItem(TypedDict, total=False):
+    change_pct: float  # Perubahan harga terhadap prev (%)
+    code: str  # Kode saham BEI (4 huruf), kecuali disebut lain
+    delta_value: int  # HAKA − HAKI (Rp); positif = tekanan beli
+    turnover: int  # Nilai transaksi yang sisi agresornya diketahui, HAKA + HAKI (Rp); tanpa lelang dan transaksi tak terklasifikasi
+
+class IndicesPtbDataItem(TypedDict, total=False):
+    code: str  # Kode saham konstituen aktif Index PTB
+    last_date: str  # Tanggal data harga terakhir yang tersedia untuk konstituen ini (YYYY-MM-DD)
 
 class IndicesPtbHistoryDataItem(TypedDict, total=False):
-    period: str
-    members: List[Dict[str, Any]]  # {code, week_open, close, float_pct, rank, entry_price, status, result_pct}
+    close: int  # Harga penutupan pada hari terakhir periode (Rp)
+    code: str  # Kode saham konstituen
+    entry_price: int  # Harga pembukaan hari pertama posisi; sama untuk semua periode selama saham berturut-turut jadi konstituen (Rp)
+    float_pct: float  # Perubahan harga week_open → close dalam periode ini (%)
+    period: str  # Senin minggu bursa periode ini (YYYY-MM-DD)
+    rank: int  # Peringkat konstituen dalam periode (1 = teratas)
+    status: str  # Status posisi: green (untung terkunci di periodenya sendiri), recovered (hijau pada penutupan periode berikutnya), red (belum hijau)
+    to: str  # Hari bursa terakhir periode (YYYY-MM-DD)
+    week_open: int  # Harga pembukaan pada hari pertama periode (Rp)
 
 class StocksSymbolProfileData(TypedDict, total=False):
-    code: str
-    name: str
-    sector: str
-    board: str
-    listing_date: str
-    address: str
-    website: str
-    commissioners: List[Dict[str, Any]]
-    directors: List[Dict[str, Any]]
-    shareholders: List[Dict[str, Any]]
-    subsidiaries: List[Dict[str, Any]]
-    notations: List[Dict[str, Any]]  # Notasi khusus BEI
+    code: str  # Kode saham BEI (4 huruf), kecuali disebut lain
+    labels: Optional[Any]  # Label saham (mis. SYARIAH, LQ45); null bila tidak ada
+    logo_url: str  # URL gambar logo emiten (PNG) di papertobillion.com; null bila tidak ada atau bukan saham biasa
+    name: str  # Nama
+    sector: str  # Sektor IDX-IC
+    sub_sector: str  # Sub-sektor IDX-IC; string kosong bila tidak tersedia
 
 class StocksSymbolQuoteData(TypedDict, total=False):
-    last: float
-    prev: float
-    open: float
-    high: float
-    low: float
-    change_pct: float
-    volume_lots: int
-    value: float
-    freq: int
-    vwap: float
-    phase: str
-    as_of: str
+    ara: int  # Batas auto reject atas hari ini (Rp) dari base_price: Watch Call 10%, reguler ≤Rp200 35%, ≤Rp5.000 25%, >Rp5.000 20%, dibulatkan turun ke fraksi harga; null untuk kode non-saham biasa
+    arb: int  # Batas auto reject bawah hari ini (Rp) dari base_price dengan persentase yang sama (Watch Call 10% dua arah), dibulatkan naik ke fraksi harga, minimal Rp1; null untuk kode non-saham biasa
+    at_ara: bool  # true bila harga terakhir sudah ≥ ara (menyentuh batas atas); null untuk kode non-saham biasa
+    at_arb: bool  # true bila harga terakhir sudah ≤ arb dan di bawah base_price (menyentuh batas bawah); null untuk kode non-saham biasa
+    base_price: int  # Harga dasar hari ini dari data referensi bursa, fallback ke prev (Rp); null untuk kode non-saham biasa (waran/right)
+    board_type: str  # Papan untuk batas auto reject: regular atau watch_call (Papan Pemantauan Khusus); null untuk kode non-saham biasa
+    change: int  # Selisih harga terhadap prev (Rp)
+    change_pct: float  # Perubahan harga terhadap prev (%)
+    close: int  # Harga penutupan; saat sesi berjalan = harga terakhir (Rp), papan reguler
+    code: str  # Kode saham BEI (4 huruf), kecuali disebut lain
+    date: str  # Tanggal sesi data harian terakhir papan reguler, WIB (YYYY-MM-DD)
+    freq: int  # Frekuensi: jumlah transaksi (kali)
+    high: int  # Harga tertinggi (Rp)
+    last: int  # Harga terakhir; sama dengan close (Rp)
+    last_trade_seq: int  # Nomor urut transaksi terakhir itu dalam sesi (sama dengan seq di /stocks/{symbol}/trades dan WebSocket trades); naik bila ada transaksi baru
+    last_trade_time: str  # Jam transaksi terakhir di pasar reguler pada tanggal date, sesuai jam transaksi dari bursa (WIB, presisi detik); null bila belum ada transaksi
+    low: int  # Harga terendah (Rp)
+    notations: List[List[Any]]  # Huruf notasi khusus BEI yang berlaku hari ini, mis. ["E"]; array kosong bila tidak ada
+    open: int  # Harga pembukaan (Rp)
+    prev: int  # Harga penutupan sesi sebelumnya (Rp)
+    value: int  # Nilai transaksi (Rp)
+    volume_lots: int  # Volume transaksi (lot; 1 lot = 100 lembar)
+    vwap: float  # Nilai ÷ volume (lembar) sesi itu (Rp, 2 desimal); tidak ada bila volume 0
 
 class StocksSymbolOhlcvDataItem(TypedDict, total=False):
-    time: str
-    open: float
-    high: float
-    low: float
-    close: float
-    volume_lots: int
-    value: float
-    freq: int
-    foreign_buy: float  # Hanya 1d
-    foreign_sell: float  # Hanya 1d
+    change: int  # close − prev (Rp); 0 bila prev 0
+    change_pct: float  # Perubahan close terhadap prev (%, 2 desimal); 0 bila prev 0
+    close: int  # Harga penutupan; untuk sesi berjalan = harga terakhir (Rp)
+    date: str  # Tanggal sesi bursa, WIB (YYYY-MM-DD)
+    freq: int  # Frekuensi: jumlah transaksi (kali)
+    high: int  # Harga tertinggi (Rp)
+    low: int  # Harga terendah (Rp)
+    open: int  # Harga pembukaan (Rp)
+    prev: int  # Harga penutupan sesi sebelumnya (Rp)
+    value: int  # Nilai transaksi (Rp)
+    volume_lots: int  # Volume transaksi di papan yang diminta (lot; 1 lot = 100 lembar)
 
 class StocksSymbolCorporateActionsDataItem(TypedDict, total=False):
-    id: str
-    type: str
-    stage: str
-    title: str
-    announced_at: str
-    effective_at: str
-    details: Dict[str, Any]
+    announcement_date: str  # Tanggal pengumuman (YYYY-MM-DD)
+    id: str  # ID aksi korporasi
+    stage: str  # Tahap: PLANNED, ANNOUNCED, RUPS_PROPOSED, RUPS_APPROVED, EFFECTIVE, EXECUTING, COMPLETED, CANCELLED, UNKNOWN
+    title: str  # Judul singkat aksi korporasi
+    type: str  # Jenis: MERGER_ACQUISITION, INBRENG, TENDER_OFFER, RIGHT_ISSUE, PRIVATE_PLACEMENT, STOCK_SPLIT, BUYBACK
+    type_badge: str  # Label singkat jenis untuk tampilan (mis. M&A, Right Issue, Stock Split, Buyback)
+    completion_date: str  # Tanggal selesai (YYYY-MM-DD); tidak ada bila belum diketahui
+    details: StocksSymbolCorporateActionsDataItemDetails  # Rincian tambahan sesuai jenis aksi seperti tercatat di pengumuman; key berbeda per jenis, nilai berupa string
+    effective_date: str  # Tanggal efektif (YYYY-MM-DD); tidak ada bila belum diketahui
+
+class StocksSymbolCorporateActionsDataItemDetails(TypedDict, total=False):
+    newprice: str  # Harga per lembar sesudah aksi menurut pengumuman (string desimal, Rp)
+    prevprice: str  # Harga per lembar sebelum aksi menurut pengumuman (string desimal, Rp)
+    ratio: str  # Rasio aksi, mis. 1 : 5 pada stock split (string)
+    recdate: str  # Tanggal pencatatan (recording date) pemegang saham yang berhak
 
 class StocksSymbolForeignFlowDataItem(TypedDict, total=False):
-    date: str
-    foreign_buy: float
-    foreign_sell: float
-    foreign_net: float
-    cumulative_net: float
-    phase: str  # AKUMULASI|DISTRIBUSI|NETRAL (di meta)
-
-class StocksSymbolScriplessDataItem(TypedDict, total=False):
-    date: str
-    event_count: int
-    new_scripless_lots: int
-    pct_outstanding_total: float
+    close: int  # Harga penutupan sesi (Rp); dengan board=ALL diambil dari papan reguler, 0 bila hari itu hanya ada data NG
+    cumulative_net: int  # Akumulasi foreign_net dari baris pertama rentang sampai tanggal ini (Rp)
+    date: str  # Tanggal sesi bursa, WIB (YYYY-MM-DD)
+    foreign_buy: int  # Nilai beli investor asing (Rp)
+    foreign_net: int  # Nilai beli asing − jual asing (Rp); positif = net beli asing
+    foreign_sell: int  # Nilai jual investor asing (Rp)
 
 class StocksSymbolTechnicalData(TypedDict, total=False):
-    trend: str  # uptrend|downtrend|sideways
-    rsi: float
-    macd: Dict[str, Any]  # {macd, signal, hist}
-    sma: Dict[str, Any]  # {20: .., 50: ..}
-    support_resistance: Dict[str, Any]  # {pivot, s1, s2, s3, r1, r2, r3}
-    signals: List[Dict[str, Any]]  # golden_cross, death_cross, rsi_overbought, rsi_oversold, macd_cross_up, macd_cross_down
-    series: List[Dict[str, Any]]  # Bila series=true
+    as_of: str  # Tanggal sesi harian terakhir yang dipakai menghitung indikator (YYYY-MM-DD)
+    close: int  # Harga penutupan papan reguler pada as_of; saat sesi berjalan = harga terakhir (Rp)
+    ema: Dict[str, Any]  # EMA close harian per periode di parameter `ema`; key = periode (hari)
+    macd: StocksSymbolTechnicalDataMacd  # MACD dari close harian dengan parameter `macd`: {macd, signal, hist}
+    rsi: float  # RSI Wilder dari close harian dengan periode rsi_period (0–100, 2 desimal); null bila data kurang
+    signals: List[str]  # Sinyal sesi terakhir: golden_cross/death_cross (SMA20 memotong SMA50), rsi_overbought (RSI ≥ 70), rsi_oversold (RSI ≤ 30), macd_cross_up/macd_cross_down (MACD 12,26,9 memotong sinyal)
+    sma: Dict[str, Any]  # SMA close harian per periode di parameter `sma`; key = periode (hari)
+    support_resistance: StocksSymbolTechnicalDataSupportResistance  # Pivot klasik dari high/low/close sesi as_of (Rp, 2 desimal, tidak dibulatkan ke fraksi harga)
+    trend: str  # Tren dari close vs SMA20 vs SMA50 harian: uptrend (close > SMA20 > SMA50), downtrend (close < SMA20 < SMA50), selain itu sideways; selalu sideways bila data < 50 sesi
+
+class StocksSymbolTechnicalDataMacd(TypedDict, total=False):
+    hist: Optional[float]  # Histogram = macd − signal (2 desimal); null bila signal belum tersedia
+    macd: float  # Garis MACD = EMA cepat − EMA lambat (Rp, 2 desimal); null bila data kurang
+    signal: Optional[float]  # Garis sinyal = EMA garis MACD dengan periode signal (2 desimal); null bila data kurang
+
+class StocksSymbolTechnicalDataSupportResistance(TypedDict, total=False):
+    pivot: float  # Pivot P = (high + low + close) ÷ 3 (Rp)
+    r1: float  # Resistance 1 = 2P − low (Rp)
+    r2: float  # Resistance 2 = P + (high − low) (Rp)
+    r3: float  # Resistance 3 = high + 2(P − low) (Rp)
+    s1: float  # Support 1 = 2P − high (Rp)
+    s2: float  # Support 2 = P − (high − low) (Rp)
+    s3: float  # Support 3 = low − 2(high − P) (Rp)
 
 class StocksSymbolPerformanceData(TypedDict, total=False):
-    returns: Dict[str, Any]  # {1d: %, 1w: %, ...}
-    close: float
-    as_of: str
+    as_of: str  # Tanggal sesi harian terakhir yang dipakai (YYYY-MM-DD)
+    close: int  # Harga penutupan papan reguler pada as_of (Rp)
+    note: str  # Catatan batas data histori
+    returns: StocksSymbolPerformanceDataReturns  # Return close as_of terhadap close N sesi sebelumnya (%), hanya periode yang diminta di `periods`
+
+class StocksSymbolPerformanceDataReturns(TypedDict, total=False):
+    ytd: float  # Return sejak penutupan terakhir tahun lalu (%); bila data tidak menjangkau tahun lalu, sejak close pertama yang tersedia tahun ini
 
 class CompareData(TypedDict, total=False):
-    symbols: List[Dict[str, Any]]  # {code, sector, last, change_pct, value, trend, return_22d, return_66d, rsi, net_flow, foreign_phase, broker_phase}
-    series: List[Dict[str, Any]]  # {date, values{code: return%}}
+    series: List[CompareDataSeriesItem]  # Return kumulatif harian tiap saham sejak sesi pertama jendela `days`: {date, values}
+    symbols: List[CompareDataSymbolsItem]  # Ringkasan per saham: {code, last, return_22d, return_66d, rsi, trend}
+
+class CompareDataSeriesItem(TypedDict, total=False):
+    date: str  # Tanggal sesi bursa, WIB (YYYY-MM-DD)
+    values: Dict[str, Any]  # Return kumulatif per saham pada tanggal ini; key = kode saham
+
+class CompareDataSymbolsItem(TypedDict, total=False):
+    code: str  # Kode saham BEI (4 huruf), kecuali disebut lain
+    last: int  # Harga penutupan/terakhir papan reguler (Rp)
+    return_22d: float  # Return close terakhir terhadap 22 sesi sebelumnya (%); null bila data dalam jendela `days` kurang
+    return_66d: Optional[float]  # Return close terakhir terhadap 66 sesi sebelumnya (%); null bila data dalam jendela `days` kurang (selalu null untuk days=22)
+    rsi: float  # RSI Wilder 14 dari close harian dalam jendela `days` (0–100); null bila data kurang
+    trend: str  # Tren close vs SMA20 vs SMA50 dalam jendela `days`: uptrend, downtrend, atau sideways (selalu sideways bila < 50 sesi)
 
 class StocksSymbolOrderbookData(TypedDict, total=False):
-    bids: List[Dict[str, Any]]  # {price, lots, orders}
-    asks: List[Dict[str, Any]]
-    as_of: str
-    ohlc: Dict[str, Any]
+    as_of: str  # Jam snapshot order book terakhir yang tersimpan, ISO 8601 WIB
+    asks: List[StocksSymbolOrderbookDataAsksItem]  # Antrean jual (offer), harga terbaik (terendah) dulu; maksimal 10 level harga terbaik (parameter depth)
+    bids: List[StocksSymbolOrderbookDataBidsItem]  # Antrean beli, harga terbaik (tertinggi) dulu; maksimal 10 level harga terbaik (parameter depth)
+
+class StocksSymbolOrderbookDataAsksItem(TypedDict, total=False):
+    lots: int  # Total lot yang mengantre di level harga ini
+    orders: int  # Jumlah order yang mengantre di level harga ini
+    price: int  # Harga (Rp)
+
+class StocksSymbolOrderbookDataBidsItem(TypedDict, total=False):
+    lots: int  # Total lot yang mengantre di level harga ini
+    orders: int  # Jumlah order yang mengantre di level harga ini
+    price: int  # Harga (Rp)
 
 class StocksSymbolOrderflowDataItem(TypedDict, total=False):
-    time: str  # Awal bar
-    open: float
-    high: float
-    low: float
-    close: float
-    lots: int
-    value: float
-    trades: int
-    buy_lots: int
-    sell_lots: int
-    unknown_lots: int
-    delta: int
-    delta_pct: float
-    cvd: int
-    vwap: float
-    poc: float
-    rvol: float
-    footprint: List[Dict[str, Any]]  # {price, buy_lots, sell_lots, delta, trades, imbalance, stacked}
-    big: List[Dict[str, Any]]  # {time, price, lots, value, side}
-    signals: List[Dict[str, Any]]
+    buy_lots: int  # Lot transaksi HAKA (pembeli agresor) dalam bar
+    close: int  # Harga transaksi terakhir dalam bar (Rp)
+    cvd: int  # Cumulative volume delta: jumlah delta (lot) sejak awal sesi hingga akhir bar ini
+    delta: int  # buy_lots − sell_lots dalam bar (lot); positif = HAKA dominan
+    delta_pct: float  # Delta ÷ (buy_lots + sell_lots) × 100 (%), 2 desimal; 0 bila bar tanpa transaksi bersisi (mis. bar lelang)
+    high: int  # Harga tertinggi dalam bar (Rp)
+    lots: int  # Total lot yang diperdagangkan dalam bar, termasuk lelang
+    low: int  # Harga terendah dalam bar (Rp)
+    open: int  # Harga transaksi pertama dalam bar (Rp)
+    poc: int  # Point of control bar: harga dengan lot terbanyak dalam bar (seri: terdekat ke VWAP bar, lalu harga terendah) (Rp)
+    sell_lots: int  # Lot transaksi HAKI (penjual agresor) dalam bar
+    time: str  # Awal bar (jam transaksi bursa), ISO 8601 WIB
+    trades: int  # Jumlah transaksi dalam bar (kali)
+    unknown_lots: int  # Lot tanpa sisi agresor dalam bar, terutama transaksi lelang (pre-opening, penutupan)
+    value: int  # Nilai transaksi (Rp)
+    vwap: float  # VWAP bar: nilai ÷ volume dalam bar (Rp, desimal)
 
 class StocksSymbolTradesDataItem(TypedDict, total=False):
-    seq: int  # Nomor urut trade dalam sesi
-    time: str
-    price: float
-    lots: int
-    value: float
-    side: str  # buy|sell|auction|unknown
-    buyer: str  # Hanya sesi selesai
-    seller: str  # Hanya sesi selesai
-    buyer_type: str  # foreign|domestic
-    seller_type: str
+    lots: int  # Volume transaksi (lot)
+    price: int  # Harga (Rp)
+    seq: int  # Nomor urut transaksi dalam sesi (1 = transaksi pertama), tetap sama walau difilter
+    side: str  # Sisi agresor: buy (HAKA, pembeli menyambar offer), sell (HAKI, penjual menyambar bid), auction (transaksi di luar sesi reguler/lelang), unknown
+    time: str  # Jam transaksi dari bursa (presisi detik), ISO 8601 WIB
+    value: int  # Nilai transaksi: harga × lembar (Rp)
 
 class StocksSymbolTradesSummaryData(TypedDict, total=False):
-    price: float
-    buy_lots: int
-    sell_lots: int
-    net_lots: int
-    trades: int
-    investors: Dict[str, Any]  # Sesi selesai: {foreign_buy, foreign_sell, domestic_buy, domestic_sell}
+    investors: StocksSymbolTradesSummaryDataInvestors  # Nilai transaksi per jenis investor; hanya sesi selesai (tidak ada saat sesi berjalan)
+    levels: List[StocksSymbolTradesSummaryDataLevelsItem]  # Ringkasan per harga transaksi, harga tertinggi dulu
+
+class StocksSymbolTradesSummaryDataInvestors(TypedDict, total=False):
+    domestic_buy: int  # Nilai beli investor domestik (Rp)
+    domestic_sell: int  # Nilai jual investor domestik (Rp)
+    foreign_buy: int  # Nilai beli investor asing (Rp)
+    foreign_sell: int  # Nilai jual investor asing (Rp)
+
+class StocksSymbolTradesSummaryDataLevelsItem(TypedDict, total=False):
+    buy_lots: int  # Lot transaksi HAKA di harga ini
+    net_lots: int  # buy_lots − sell_lots di harga ini (lot)
+    price: int  # Harga (Rp)
+    sell_lots: int  # Lot transaksi HAKI di harga ini
+    trades: int  # Jumlah transaksi di harga ini (kali), termasuk lelang
 
 class StocksSymbolFlowSummaryData(TypedDict, total=False):
-    haka_value: float
-    haki_value: float
-    net_value: float
-    buy_pct: float  # HAKA/(HAKA+HAKI)
-    big_buy_count: int
-    big_sell_count: int
-    big_net_count: int
-    p99_value: float
+    big_buy_count: int  # Jumlah order agresor beli (HAKA) bernilai ≥ p99_value
+    big_net_count: int  # big_buy_count − big_sell_count
+    big_sell_count: int  # Jumlah order agresor jual (HAKI) bernilai ≥ p99_value
+    buy_pct: float  # haka_value ÷ (haka_value + haki_value) × 100 (%), 2 desimal
+    haka_value: int  # Total nilai transaksi HAKA sesi reguler (Rp)
+    haki_value: int  # Total nilai transaksi HAKI sesi reguler (Rp)
+    net_value: int  # haka_value − haki_value (Rp); positif = net HAKA
+    p99_value: int  # Ambang Big Trade p99: nilai order agresor (Rp) pada persentil 99 sesi ini
 
 class StocksSymbolPressureDataItem(TypedDict, total=False):
-    time: str
-    buy_value: float
-    sell_value: float
-    buy_pct: float
+    buy_pct: float  # buy_value ÷ (buy_value + sell_value) × 100 (%), 2 desimal; di atas 50 = tekanan beli dominan
+    buy_value: int  # Nilai transaksi HAKA dalam interval (Rp)
+    sell_value: int  # Nilai transaksi HAKI dalam interval (Rp)
+    time: str  # Awal interval (jam transaksi bursa), ISO 8601 WIB
 
-class StocksSymbolBigTradesDataItem(TypedDict, total=False):
-    time: str
-    side: str
-    price: float  # VWAP order
-    price_min: float
-    price_max: float
-    lots: int
-    value: float
-    fills: int  # Jumlah trade penyusun
-    broker: str  # Hanya sesi selesai
-    percentiles: Dict[str, Any]  # p80..p99 (di meta)
+class StocksSymbolBigTradesData(TypedDict, total=False):
+    min_value: int  # Ambang nilai (Rp) yang dipakai menyaring trades: min_value dari parameter, atau persentil terpilih
+    percentiles: Dict[str, Any]  # Persentil nilai order agresor sesi ini (Rp), dihitung dari semua order HAKA/HAKI
+    trades: List[StocksSymbolBigTradesDataTradesItem]  # Big Trade: order agresor (gabungan transaksi satu nomor order) bernilai ≥ min_value, urut waktu; maksimal 100 order terbesar per sesi
 
-class StocksSymbolVolumeProfileDataItem(TypedDict, total=False):
-    poc: float
-    vah: float
-    val: float
-    hvn: List[Dict[str, Any]]
-    lvn: List[Dict[str, Any]]
-    levels: List[Dict[str, Any]]  # {price, lots, buy_lots, sell_lots, delta, pct, tag}
+class StocksSymbolBigTradesDataTradesItem(TypedDict, total=False):
+    broker: str  # Kode broker agresor; hanya sesi selesai
+    fills: int  # Jumlah transaksi (match) yang menyusun order ini
+    lots: int  # Total lot order ini
+    price: int  # Harga yang paling banyak mengisi order ini (Rp)
+    price_max: int  # Harga tertinggi yang tersentuh order ini (Rp)
+    price_min: int  # Harga terendah yang tersentuh order ini (Rp)
+    side: str  # Sisi agresor order: buy (HAKA) atau sell (HAKI)
+    time: str  # Jam transaksi pertama order ini, ISO 8601 WIB
+    value: int  # Total nilai order ini (Rp)
+    vwap: float  # Harga rata-rata tertimbang order ini: nilai ÷ lembar (Rp, 2 desimal)
+
+class StocksSymbolBookEventsData(TypedDict, total=False):
+    events: List[StocksSymbolBookEventsDataEventsItem]  # Wall besar di order book yang ditarik atau diserap, urut waktu mulai; array kosong bila tidak ada
+
+class StocksSymbolBookEventsDataEventsItem(TypedDict, total=False):
+    kind: str  # cancelled (wall ditarik/dibatalkan, bukan termakan transaksi) atau absorbed (wall bertahan sambil diserap transaksi agresif)
+    lots: int  # cancelled: lot yang dibatalkan; absorbed: lot agresif yang terserap di harga itu
+    price: int  # Harga wall (Rp)
+    side: str  # Sisi wall: bid (antrean beli) atau ask (antrean jual)
+    to: str  # Akhir kejadian, ISO 8601 WIB
+    wall_lots: int  # Ukuran wall terbesar yang terlihat di harga itu selama kejadian (lot)
+
+class StocksSymbolVolumeProfileData(TypedDict, total=False):
+    hvn: List[int]  # High volume node: harga puncak volume lokal (rata-rata bergerak 3 harga, prominensi ≥10% puncak tertinggi) (Rp); kosong bila level < 5
+    levels: List[StocksSymbolVolumeProfileDataLevelsItem]  # Volume per harga transaksi, harga tertinggi dulu
+    lvn: List[Any]  # Low volume node: harga lembah volume lokal di antara puncak (aturan sama dengan hvn) (Rp); kosong bila tidak ada
+    poc: int  # Point of control: harga dengan lot terbanyak dalam rentang (Rp)
+    total_lots: int  # Total lot dalam rentang
+    trades: int  # Jumlah transaksi dalam rentang (kali)
+    vah: int  # Value area high: batas atas value area (Rp)
+    val: int  # Value area low: batas bawah value area (Rp)
+    value: int  # Total nilai transaksi dalam rentang (Rp)
+    vwap: float  # VWAP rentang: total nilai ÷ total lembar (Rp, desimal)
+
+class StocksSymbolVolumeProfileDataLevelsItem(TypedDict, total=False):
+    buy_lots: int  # Lot HAKA di harga ini
+    lots: int  # Total lot di harga ini, termasuk lelang
+    price: int  # Harga (Rp)
+    sell_lots: int  # Lot HAKI di harga ini
 
 class StocksSymbolAuctionData(TypedDict, total=False):
-    matches: List[Dict[str, Any]]  # {phase, time, price, lots, value, trades}
+    matches: List[StocksSymbolAuctionDataMatchesItem]  # Ringkasan transaksi per fase lelang; fase tanpa transaksi tidak muncul
+
+class StocksSymbolAuctionDataMatchesItem(TypedDict, total=False):
+    lots: int  # Total lot di fase ini
+    phase: str  # Fase: pre_open (pra-pembukaan), close_auction (pra-penutupan), post (pasca-penutupan)
+    price: int  # Harga transaksi terakhir di fase ini (harga hasil lelang) (Rp)
+    time: str  # Jam transaksi pertama di fase ini, ISO 8601 WIB
+    trades: int  # Jumlah transaksi di fase ini (kali)
+    value: int  # Total nilai di fase ini (Rp)
 
 class StocksSymbolHeatmapDataItem(TypedDict, total=False):
-    time: str  # Kolom
-    bids: List[Dict[str, Any]]  # {price, lots}
-    asks: List[Dict[str, Any]]
+    asks: List[StocksSymbolHeatmapDataItemAsksItem]  # Antrean jual pada kolom ini, harga terbaik dulu; maksimal 10 level harga terbaik (parameter depth)
+    bids: List[StocksSymbolHeatmapDataItemBidsItem]  # Antrean beli pada kolom ini, harga terbaik dulu; maksimal 10 level harga terbaik (parameter depth)
+    time: str  # Awal kolom (lebar = step detik), ISO 8601 WIB
+
+class StocksSymbolHeatmapDataItemAsksItem(TypedDict, total=False):
+    lots: int  # Lot yang mengantre di level harga ini
+    price: int  # Harga (Rp)
+
+class StocksSymbolHeatmapDataItemBidsItem(TypedDict, total=False):
+    lots: int  # Lot yang mengantre di level harga ini
+    price: int  # Harga (Rp)
 
 class StocksSymbolBrokersSummaryData(TypedDict, total=False):
-    phase: str  # AKUMULASI|DISTRIBUSI|NETRAL
-    total_value: float
-    buyers: int
-    sellers: int
-    top_buy: List[Dict[str, Any]]  # {broker, name, net_value, lots, avg_price, is_foreign, buy_value, sell_value}
-    top_sell: List[Dict[str, Any]]
+    buyers: int  # Jumlah broker net beli yang dikembalikan di top_buy (setelah filter brokers dan top)
+    phase: str  # Fase dari 3 net buyer vs 3 net seller teratas: AKUMULASI (net beli 3 teratas > 110% net jual 3 teratas), DISTRIBUSI (kebalikannya), selain itu NETRAL
+    sellers: int  # Jumlah broker net jual yang dikembalikan di top_sell (setelah filter brokers dan top)
+    to: str  # Akhir rentang data, WIB (YYYY-MM-DD, inklusif)
+    top_buy: List[StocksSymbolBrokersSummaryDataTopBuyItem]  # Broker net beli (net_value > 0), urut net_value terbesar; hanya ada bila side ≠ sell. Bila investor=foreign/domestic, angka hanya transaksi nasabah asing/domestik broker itu
+    top_sell: List[StocksSymbolBrokersSummaryDataTopSellItem]  # Broker net jual (net_value < 0), urut net_value paling negatif; hanya ada bila side ≠ buy
+    total_value: int  # Total nilai transaksi saham di rentang (Rp, papan RG) = jumlah nilai beli semua broker, sesuai filter investor; tidak terpengaruh filter brokers
+
+class StocksSymbolBrokersSummaryDataTopBuyItem(TypedDict, total=False):
+    broker: str  # Kode anggota bursa (broker), 2 huruf
+    buy_avg: float  # Harga rata-rata beli: nilai beli ÷ volume beli (Rp); 0 bila tidak ada beli
+    buy_freq: int  # Jumlah transaksi beli (kali)
+    buy_lots: int  # Total lot dibeli broker ini di rentang
+    buy_value: int  # Nilai beli broker ini di rentang (Rp, papan RG)
+    is_foreign: bool  # true bila broker tergolong broker asing (daftar broker asing PTB)
+    net_lots: int  # Lot beli − lot jual broker ini di rentang (1 lot = 100 lembar)
+    net_value: int  # Nilai beli − nilai jual broker ini di rentang (Rp, papan RG); positif = net beli
+    sell_avg: float  # Harga rata-rata jual: nilai jual ÷ volume jual (Rp); 0 bila tidak ada jual
+    sell_freq: int  # Jumlah transaksi jual (kali)
+    sell_lots: int  # Total lot dijual broker ini di rentang
+    sell_value: int  # Nilai jual broker ini di rentang (Rp, papan RG)
+
+class StocksSymbolBrokersSummaryDataTopSellItem(TypedDict, total=False):
+    broker: str  # Kode anggota bursa (broker), 2 huruf
+    buy_avg: float  # Harga rata-rata beli: nilai beli ÷ volume beli (Rp); 0 bila tidak ada beli
+    buy_freq: int  # Jumlah transaksi beli (kali)
+    buy_lots: int  # Total lot dibeli broker ini di rentang
+    buy_value: int  # Nilai beli broker ini di rentang (Rp, papan RG)
+    is_foreign: bool  # true bila broker tergolong broker asing (daftar broker asing PTB)
+    net_lots: int  # Lot beli − lot jual broker ini di rentang (1 lot = 100 lembar)
+    net_value: int  # Nilai beli − nilai jual broker ini di rentang (Rp, papan RG); positif = net beli
+    sell_avg: float  # Harga rata-rata jual: nilai jual ÷ volume jual (Rp); 0 bila tidak ada jual
+    sell_freq: int  # Jumlah transaksi jual (kali)
+    sell_lots: int  # Total lot dijual broker ini di rentang
+    sell_value: int  # Nilai jual broker ini di rentang (Rp, papan RG)
 
 class StocksSymbolBrokersNetPositionDataItem(TypedDict, total=False):
-    date: str
-    broker: str
-    buy_value: float
-    sell_value: float
-    net_value: float
-    buy_avg: float
-    sell_avg: float
-    group: str  # shark|retail
+    broker: str  # Kode anggota bursa (broker), 2 huruf
+    buy_avg: float  # Harga rata-rata beli broker pada tanggal itu (Rp); 0 bila tidak ada beli
+    buy_value: int  # Nilai beli broker pada tanggal itu (Rp)
+    date: str  # Tanggal sesi bursa, WIB (YYYY-MM-DD)
+    group: str  # Kelompok broker: shark (broker besar/bandar), retail (broker ritel), atau string kosong bila tidak termasuk keduanya
+    net_value: int  # Nilai beli − nilai jual broker pada tanggal itu (Rp, papan RG); positif = net beli
+    sell_avg: float  # Harga rata-rata jual broker pada tanggal itu (Rp); 0 bila tidak ada jual
+    sell_value: int  # Nilai jual broker pada tanggal itu (Rp)
 
 class StocksSymbolBrokersFlowData(TypedDict, total=False):
-    phase: str
-    foreign_net: float
-    local_net: float
-    top_buy: List[Dict[str, Any]]
-    top_sell: List[Dict[str, Any]]
+    foreign_net: int  # Jumlah net_value semua broker asing di rentang (Rp, papan RG); positif = net beli
+    local_net: int  # Jumlah net_value semua broker non-asing di rentang (Rp, papan RG); positif = net beli
+    phase: str  # Fase dari 3 net buyer vs 3 net seller teratas: AKUMULASI (net beli 3 teratas > 110% net jual 3 teratas), DISTRIBUSI (kebalikannya), selain itu NETRAL
+    to: str  # Akhir rentang data, WIB (YYYY-MM-DD, inklusif)
+    top_buy: List[StocksSymbolBrokersFlowDataTopBuyItem]  # Broker net beli teratas (maks `top`), urut net_value terbesar
+    top_sell: List[StocksSymbolBrokersFlowDataTopSellItem]  # Broker net jual teratas (maks `top`), urut net_value paling negatif
+
+class StocksSymbolBrokersFlowDataTopBuyItem(TypedDict, total=False):
+    broker: str  # Kode anggota bursa (broker), 2 huruf
+    buy_avg: float  # Harga rata-rata beli: nilai beli ÷ volume beli (Rp); 0 bila tidak ada beli
+    buy_freq: int  # Jumlah transaksi beli (kali)
+    buy_lots: int  # Total lot dibeli broker ini di rentang
+    buy_value: int  # Nilai beli broker ini di rentang (Rp, papan RG)
+    is_foreign: bool  # true bila broker tergolong broker asing
+    net_lots: int  # Lot beli − lot jual broker ini di rentang (1 lot = 100 lembar)
+    net_value: int  # Nilai beli − nilai jual broker ini di rentang (Rp, papan RG); positif = net beli
+    sell_avg: float  # Harga rata-rata jual: nilai jual ÷ volume jual (Rp); 0 bila tidak ada jual
+    sell_freq: int  # Jumlah transaksi jual (kali)
+    sell_lots: int  # Total lot dijual broker ini di rentang
+    sell_value: int  # Nilai jual broker ini di rentang (Rp, papan RG)
+
+class StocksSymbolBrokersFlowDataTopSellItem(TypedDict, total=False):
+    broker: str  # Kode anggota bursa (broker), 2 huruf
+    buy_avg: float  # Harga rata-rata beli: nilai beli ÷ volume beli (Rp); 0 bila tidak ada beli
+    buy_freq: int  # Jumlah transaksi beli (kali)
+    buy_lots: int  # Total lot dibeli broker ini di rentang
+    buy_value: int  # Nilai beli broker ini di rentang (Rp, papan RG)
+    is_foreign: bool  # true bila broker tergolong broker asing
+    net_lots: int  # Lot beli − lot jual broker ini di rentang (1 lot = 100 lembar)
+    net_value: int  # Nilai beli − nilai jual broker ini di rentang (Rp, papan RG); positif = net beli
+    sell_avg: float  # Harga rata-rata jual: nilai jual ÷ volume jual (Rp); 0 bila tidak ada jual
+    sell_freq: int  # Jumlah transaksi jual (kali)
+    sell_lots: int  # Total lot dijual broker ini di rentang
+    sell_value: int  # Nilai jual broker ini di rentang (Rp, papan RG)
 
 class StocksSymbolBrokersInventoryDataItem(TypedDict, total=False):
-    date: str
-    series: Dict[str, Any]  # {broker_or_group: cumulative_net}
+    date: str  # Tanggal sesi bursa, WIB (YYYY-MM-DD); satu baris per hari bursa
+    series: Dict[str, Any]  # Net beli kumulatif (Rp) sejak awal rentang sampai tanggal ini, per broker (mode=broker) atau per kelompok shark/retail (mode=group)
 
 class StocksSymbolBrokersQuadrantData(TypedDict, total=False):
-    price: float  # Harga acuan
-    brokers: List[Dict[str, Any]]  # {broker, net_value, avg_price, distance_pct, group}
+    brokers: List[StocksSymbolBrokersQuadrantDataBrokersItem]  # Broker urut |net_value| terbesar (maks `top`)
+    price: int  # Harga acuan: penutupan sesi terakhir dalam rentang (Rp)
+    to: str  # Akhir rentang data, WIB (YYYY-MM-DD, inklusif)
+
+class StocksSymbolBrokersQuadrantDataBrokersItem(TypedDict, total=False):
+    avg_price: float  # Harga rata-rata broker (Rp): rata-rata beli bila net_value ≥ 0, rata-rata jual bila net_value < 0
+    broker: str  # Kode anggota bursa (broker), 2 huruf
+    distance_pct: float  # Jarak harga acuan terhadap avg_price: (harga − avg_price) ÷ avg_price × 100 (%); positif = harga di atas rata-rata; 0 bila harga atau rata-rata tidak tersedia
+    group: str  # Kelompok broker: shark (broker besar/bandar), retail (broker ritel), atau string kosong bila tidak termasuk keduanya
+    net_value: int  # Nilai beli − nilai jual broker di rentang (Rp, papan RG); positif = net beli
 
 class BrokersCodeActivityDataItem(TypedDict, total=False):
-    symbol: str
-    buy_value: float
-    sell_value: float
-    net_value: float
-    net_lots: int
-    days: int
-    buy_avg: float
-    sell_avg: float
+    buy_avg: float  # Harga rata-rata beli: nilai beli ÷ volume beli (Rp); 0 bila tidak ada beli
+    buy_freq: int  # Jumlah transaksi beli (kali)
+    buy_lots: int  # Total lot dibeli broker pada saham ini di rentang
+    buy_value: int  # Nilai beli broker pada saham ini di rentang (Rp, papan RG)
+    days: int  # Jumlah hari bursa broker bertransaksi di saham ini dalam rentang
+    net_lots: int  # Lot beli − lot jual broker pada saham ini di rentang (1 lot = 100 lembar)
+    net_value: int  # Nilai beli − nilai jual broker pada saham ini di rentang (Rp, papan RG); positif = net beli
+    sell_avg: float  # Harga rata-rata jual: nilai jual ÷ volume jual (Rp); 0 bila tidak ada jual
+    sell_freq: int  # Jumlah transaksi jual (kali)
+    sell_lots: int  # Total lot dijual broker pada saham ini di rentang
+    sell_value: int  # Nilai jual broker pada saham ini di rentang (Rp, papan RG)
+    symbol: str  # Kode saham BEI (4 huruf)
+    value: int  # Nilai beli + nilai jual broker pada saham ini di rentang (Rp)
 
-class BrokersCodeStalkerDataItem(TypedDict, total=False):
-    symbols: List[Dict[str, Any]]  # {symbol, buy_value, sell_value, buy_freq, sell_freq, net_value, buy_avg, sell_avg}
-    daily: List[Dict[str, Any]]  # {date, net_value, buy_value, sell_value, cumulative_net}
+class BrokersCodeStalkerData(TypedDict, total=False):
+    broker: str  # Kode anggota bursa (broker), 2 huruf
+    daily: List[BrokersCodeStalkerDataDailyItem]  # Satu baris per hari bursa: total semua saham (atau hanya `symbol` bila diisi)
+    symbols: List[BrokersCodeStalkerDataSymbolsItem]  # Saham yang ditransaksikan broker di rentang, urut net_value terbesar (maks 1.000)
+    to: str  # Akhir rentang data, WIB (YYYY-MM-DD, inklusif)
+
+class BrokersCodeStalkerDataDailyItem(TypedDict, total=False):
+    buy_value: int  # Nilai beli broker pada hari itu (Rp)
+    cumulative_net: int  # Jumlah net_value harian sejak awal rentang sampai tanggal ini (Rp)
+    date: str  # Tanggal sesi bursa, WIB (YYYY-MM-DD)
+    net_value: int  # Nilai beli − nilai jual broker pada hari itu (Rp); positif = net beli
+    sell_value: int  # Nilai jual broker pada hari itu (Rp)
+
+class BrokersCodeStalkerDataSymbolsItem(TypedDict, total=False):
+    buy_avg: float  # Harga rata-rata beli: nilai beli ÷ volume beli (Rp); 0 bila tidak ada beli
+    buy_freq: int  # Jumlah transaksi beli (kali)
+    buy_lots: int  # Total lot dibeli broker ini di rentang
+    buy_value: int  # Nilai beli broker ini di rentang (Rp, papan RG)
+    net_lots: int  # Lot beli − lot jual broker ini di rentang (1 lot = 100 lembar)
+    net_value: int  # Nilai beli − nilai jual broker ini di rentang (Rp, papan RG); positif = net beli
+    sell_avg: float  # Harga rata-rata jual: nilai jual ÷ volume jual (Rp); 0 bila tidak ada jual
+    sell_freq: int  # Jumlah transaksi jual (kali)
+    sell_lots: int  # Total lot dijual broker ini di rentang
+    sell_value: int  # Nilai jual broker ini di rentang (Rp, papan RG)
+    symbol: str  # Kode saham BEI (4 huruf)
 
 class BrokersCodeQuadrantData(TypedDict, total=False):
-    symbols: List[Dict[str, Any]]  # {symbol, net_value, avg_price, price, distance_pct}
+    broker: str  # Kode anggota bursa (broker), 2 huruf
+    symbols: List[BrokersCodeQuadrantDataSymbolsItem]  # Saham urut |net_value| terbesar (maks `top`)
+    to: str  # Akhir rentang data, WIB (YYYY-MM-DD, inklusif)
 
-class RadarMarketData(TypedDict, total=False):
-    code: str
-    change_pct: float
-    aggression_ratio: float
-    delta_value: float
-    turnover: float
-    big_net_count: int
+class BrokersCodeQuadrantDataSymbolsItem(TypedDict, total=False):
+    avg_price: float  # Harga rata-rata broker (Rp): rata-rata beli bila net_value ≥ 0, rata-rata jual bila net_value < 0
+    distance_pct: float  # Jarak harga acuan terhadap avg_price: (harga − avg_price) ÷ avg_price × 100 (%); positif = harga di atas rata-rata; 0 bila harga atau rata-rata tidak tersedia
+    net_value: int  # Nilai beli − nilai jual broker pada saham ini di rentang (Rp, papan RG); positif = net beli
+    price: int  # Harga penutupan saham pada sesi terakhir ≤ akhir rentang (Rp); 0 bila tidak tersedia
+    symbol: str  # Kode saham BEI (4 huruf)
 
-class RadarAnomalyData(TypedDict, total=False):
-    code: str
-    change_pct: float
-    aggression_ratio: float
-    turnover: float
-    big_net_count: int
+class RadarMarketDataItem(TypedDict, total=False):
+    aggression_ratio: float  # Rasio agresi: delta_value ÷ turnover, dibulatkan 2 desimal (−1 s.d. 1); positif = dominan HAKA, 0 bila turnover 0
+    change_pct: float  # Perubahan harga terhadap prev (%)
+    code: str  # Kode saham BEI (4 huruf), anggota IHSG
+    delta_value: int  # Nilai HAKA − HAKI saham ini pada sesi (Rp); positif = tekanan beli
+    last: int  # Harga transaksi terakhir (Rp)
+    points: float  # Kontribusi saham terhadap perubahan IHSG (poin)
+    prev: int  # Harga penutupan sesi sebelumnya (Rp)
+    sector: str  # Sektor IDX-IC
+    turnover: int  # Nilai transaksi saham pada sesi (Rp)
+    weight: float  # Bobot saham dalam IHSG (%)
 
-class RankingsTradeFlowData(TypedDict, total=False):
-    rank: int
-    code: str
-    aggression_ratio: float
-    delta_value: float
-    turnover: float
-    big_net_count: int
+class RadarAnomalyDataItem(TypedDict, total=False):
+    aggression_ratio: float  # Rasio agresi: delta_value ÷ turnover, dibulatkan 2 desimal (−1 s.d. 1); positif = dominan HAKA, 0 bila turnover 0
+    change_pct: float  # Perubahan harga terhadap prev (%)
+    code: str  # Kode saham BEI (4 huruf), anggota IHSG
+    delta_value: int  # Nilai HAKA − HAKI saham ini pada sesi (Rp); positif = tekanan beli
+    last: int  # Harga transaksi terakhir (Rp)
+    points: float  # Kontribusi saham terhadap perubahan IHSG (poin)
+    prev: int  # Harga penutupan sesi sebelumnya (Rp)
+    sector: str  # Sektor IDX-IC
+    turnover: int  # Nilai transaksi saham pada sesi (Rp)
+    weight: float  # Bobot saham dalam IHSG (%)
 
-class RadarTechnicalData(TypedDict, total=False):
-    code: str
-    change_pct: float
-    trend: str
-    rsi: float
-    signals: List[Dict[str, Any]]
+class RankingsTradeFlowDataItem(TypedDict, total=False):
+    aggression_ratio: float  # Rasio agresi: delta_value ÷ turnover, dibulatkan 2 desimal (−1 s.d. 1); positif = dominan HAKA, 0 bila turnover 0
+    change_pct: float  # Perubahan harga terhadap prev (%)
+    code: str  # Kode saham BEI (4 huruf), anggota IHSG
+    delta_value: int  # Nilai HAKA − HAKI saham ini pada sesi (Rp); positif = tekanan beli
+    last: int  # Harga transaksi terakhir (Rp)
+    points: float  # Kontribusi saham terhadap perubahan IHSG (poin)
+    prev: int  # Harga penutupan sesi sebelumnya (Rp)
+    rank: int  # Peringkat setelah pengurutan `by`/`order` (1 = teratas)
+    sector: str  # Sektor IDX-IC
+    turnover: int  # Nilai transaksi saham pada sesi (Rp)
+    weight: float  # Bobot saham dalam IHSG (%)
+
+class RadarTechnicalDataItem(TypedDict, total=False):
+    change_pct: float  # Perubahan close terhadap penutupan hari sebelumnya (%)
+    close: int  # Harga penutupan harian terakhir (Rp)
+    code: str  # Kode saham BEI (4 huruf), kecuali disebut lain
+    rsi: float  # RSI Wilder dengan periode `rsi_period` dari harga penutupan harian (0–100)
+    signals: List[str]  # Sinyal hari terakhir: golden_cross/death_cross (SMA20 memotong SMA50), rsi_overbought (RSI ≥ 70), rsi_oversold (RSI ≤ 30), macd_cross_up/macd_cross_down (MACD 12,26,9); kosong bila tidak ada
+    trend: str  # Tren: uptrend (close > SMA20 > SMA50), downtrend (close < SMA20 < SMA50), selain itu sideways (juga bila data < 50 hari)
 
 class PicksTodayData(TypedDict, total=False):
-    id: str
-    code: str
-    date: str
-    description: str
-    result: str
-    entry_price: float
-    intraday: Dict[str, Any]  # {open, high, low, close, up_pct}
-    market_closed: bool  # di meta
-    holiday: str  # di meta
+    holiday: str  # Nama hari libur bursa; string kosong bila bukan hari libur
+    market_closed: bool  # true bila bursa tutup hari ini
+    picks: List[PicksTodayDataPicksItem]  # Daftar pick model PTB hari ini (bukan saran investasi)
+
+class PicksTodayDataPicksItem(TypedDict, total=False):
+    code: str  # Kode saham yang dipilih model PTB
+    date: str  # Tanggal sesi pick, WIB (YYYY-MM-DD)
+    description: str  # Keterangan pick dari model PTB
+    entry_price: int  # Harga masuk acuan model (Rp/lembar); tidak ada bila belum ditetapkan
+    id: str  # ID pick
+    intraday: PicksTodayDataPicksItemIntraday  # Ringkasan harga sesi pick {open, high, low, close, up_pct}; tidak ada bila belum ada data
+    result: str  # Hasil pick (huruf kecil): win, loss, draw, atau string kosong bila masih berjalan/belum dinilai
+
+class PicksTodayDataPicksItemIntraday(TypedDict, total=False):
+    close: int  # Harga penutupan; saat sesi berjalan = harga terakhir (Rp)
+    high: int  # Harga tertinggi (Rp)
+    low: int  # Harga terendah (Rp)
+    open: int  # Harga pembukaan (Rp)
+    up_pct: float  # Persentase pergerakan saham pada sesi pick yang dicatat model (%); bisa negatif
 
 class PicksHistoryDataItem(TypedDict, total=False):
-    id: str
-    code: str
-    date: str
-    entry_price: float
-    result: str
-    result_pct: float
+    code: str  # Kode saham yang dipilih model PTB
+    date: str  # Tanggal sesi pick, WIB (YYYY-MM-DD)
+    description: str  # Keterangan pick dari model PTB
+    entry_price: int  # Harga masuk acuan model (Rp/lembar); tidak ada bila belum ditetapkan
+    id: str  # ID pick
+    intraday: PicksHistoryDataItemIntraday  # Ringkasan harga sesi pick {open, high, low, close, up_pct}; tidak ada bila belum ada data
+    result: str  # Hasil pick (huruf kecil): win, loss, draw, atau string kosong bila masih berjalan/belum dinilai
+
+class PicksHistoryDataItemIntraday(TypedDict, total=False):
+    close: int  # Harga penutupan; saat sesi berjalan = harga terakhir (Rp)
+    high: int  # Harga tertinggi (Rp)
+    low: int  # Harga terendah (Rp)
+    open: int  # Harga pembukaan (Rp)
+    up_pct: float  # Persentase pergerakan saham pada sesi pick yang dicatat model (%); bisa negatif
 
 class PicksStatsData(TypedDict, total=False):
-    total: int
-    win: int
-    loss: int
-    draw: int
-    win_rate: float
+    stats: PicksStatsDataStats  # Ringkasan kinerja historis pick model PTB di rentang from–to (bukan jaminan hasil)
+    to: str  # Akhir rentang data, WIB (YYYY-MM-DD, inklusif)
 
-class BatchData(TypedDict, total=False):
-    status: str  # COMPLETE|PARTIAL|FAILED
-    results: List[Dict[str, Any]]  # {id, status, data|error, credits_charged}
-    billing: Dict[str, Any]  # {credits_charged, balance_after}
+class PicksStatsDataStats(TypedDict, total=False):
+    total: int  # Jumlah pick yang sudah dinilai (win + loss + draw)
+    win: int  # Jumlah pick berhasil (win)
+    loss: int  # Jumlah pick gagal (loss)
+    draw: int  # Jumlah pick seri (draw)
+    win_rate: float  # win ÷ (win + loss) × 100 (%); draw tidak dihitung; 0 bila belum ada
+    gain_pnl: float  # Jumlah return per pick yang sudah dinilai (%): (close sesi − entry_price, atau open bila entry kosong) ÷ acuan × 100
+    avg_pnl: float  # gain_pnl ÷ jumlah pick yang punya return (%)
 
 
 class AccountAPI:
@@ -625,7 +1053,7 @@ class ReferenceAPI:
     def __init__(self, transport: SyncTransport) -> None:
         self._t = transport
 
-    def stocks(self, *, search: Optional[str] = None, sector: Optional[str] = None, sub_sector: Optional[str] = None, sort: Optional[Literal["code_asc", "change_pct_desc", "change_pct_asc", "value_desc", "volume_desc"]] = None, limit: Optional[int] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[ReferenceStocksData]:
+    def stocks(self, *, search: Optional[str] = None, sector: Optional[str] = None, sub_sector: Optional[str] = None, sort: Optional[Literal["code_asc", "change_pct_desc", "change_pct_asc", "value_desc", "volume_desc"]] = None, limit: Optional[int] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[ReferenceStocksDataItem]]:
         """GET /reference/stocks — Daftar saham
 
         **Kredit:** 0 kredit (tetap kena rate limit)
@@ -633,7 +1061,12 @@ class ReferenceAPI:
         params: Dict[str, Any] = {"search": search, "sector": sector, "sub_sector": sub_sector, "sort": sort, "limit": limit, "cursor": cursor}
         return self._t.request("GET", "/reference/stocks", params, if_none_match=if_none_match)
 
-    def brokers(self, *, type: Optional[Literal["all", "foreign", "local"]] = None, if_none_match: Optional[str] = None) -> Response[ReferenceBrokersData]:
+    def stocks_iter(self, *, search: Optional[str] = None, sector: Optional[str] = None, sub_sector: Optional[str] = None, sort: Optional[Literal["code_asc", "change_pct_desc", "change_pct_asc", "value_desc", "volume_desc"]] = None, limit: Optional[int] = None) -> Iterator[ReferenceStocksDataItem]:
+        """Iterate every row of :meth:`stocks` across all pages (1 Kredit per page)."""
+        params: Dict[str, Any] = {"search": search, "sector": sector, "sub_sector": sub_sector, "sort": sort, "limit": limit}
+        yield from self._t.paginate("/reference/stocks", params)
+
+    def brokers(self, *, type: Optional[Literal["all", "foreign", "local"]] = None, if_none_match: Optional[str] = None) -> Response[List[ReferenceBrokersDataItem]]:
         """GET /reference/brokers — Daftar broker
 
         **Kredit:** 0 kredit (tetap kena rate limit)
@@ -641,7 +1074,7 @@ class ReferenceAPI:
         params: Dict[str, Any] = {"type": type}
         return self._t.request("GET", "/reference/brokers", params, if_none_match=if_none_match)
 
-    def indices(self, *, if_none_match: Optional[str] = None) -> Response[ReferenceIndicesData]:
+    def indices(self, *, if_none_match: Optional[str] = None) -> Response[List[ReferenceIndicesDataItem]]:
         """GET /reference/indices — Daftar indeks
 
         **Kredit:** 0 kredit (tetap kena rate limit)
@@ -649,7 +1082,7 @@ class ReferenceAPI:
         params: Dict[str, Any] = {}
         return self._t.request("GET", "/reference/indices", params, if_none_match=if_none_match)
 
-    def sectors(self, *, if_none_match: Optional[str] = None) -> Response[ReferenceSectorsData]:
+    def sectors(self, *, if_none_match: Optional[str] = None) -> Response[List[ReferenceSectorsDataItem]]:
         """GET /reference/sectors — Daftar sektor & sub-sektor
 
         **Kredit:** 0 kredit (tetap kena rate limit)
@@ -657,7 +1090,7 @@ class ReferenceAPI:
         params: Dict[str, Any] = {}
         return self._t.request("GET", "/reference/sectors", params, if_none_match=if_none_match)
 
-    def calendar(self, *, from_: Optional[str] = None, to: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[ReferenceCalendarData]:
+    def calendar(self, *, from_: Optional[str] = None, to: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[ReferenceCalendarDataItem]]:
         """GET /reference/calendar — Kalender hari bursa
 
         **Kredit:** 0 kredit (tetap kena rate limit)
@@ -672,7 +1105,7 @@ class MarketAPI:
     def __init__(self, transport: SyncTransport) -> None:
         self._t = transport
 
-    def eod(self, *, date: Optional[str] = None, board: Optional[Literal["RG", "NG", "TN", "ALL"]] = None, symbols: Optional[str] = None, sector: Optional[str] = None, sort: Optional[Literal["code", "value", "volume", "freq", "change_pct"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[MarketEodDataItem]]:
+    def eod(self, *, date: Optional[str] = None, board: Optional[Literal["RG", "NG", "TN"]] = None, symbols: Optional[str] = None, sector: Optional[str] = None, sort: Optional[Literal["code", "value", "volume", "freq", "change_pct"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[MarketEodDataItem]]:
         """GET /market/eod — OHLCV seluruh saham satu tanggal
 
         Satu halaman memuat ±1.000 saham, jadi seluruh pasar = 1 kredit.
@@ -682,17 +1115,17 @@ class MarketAPI:
         params: Dict[str, Any] = {"date": date, "board": board, "symbols": symbols, "sector": sector, "sort": sort, "order": order, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", "/market/eod", params, if_none_match=if_none_match)
 
-    def eod_iter(self, *, date: Optional[str] = None, board: Optional[Literal["RG", "NG", "TN", "ALL"]] = None, symbols: Optional[str] = None, sector: Optional[str] = None, sort: Optional[Literal["code", "value", "volume", "freq", "change_pct"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[MarketEodDataItem]:
+    def eod_iter(self, *, date: Optional[str] = None, board: Optional[Literal["RG", "NG", "TN"]] = None, symbols: Optional[str] = None, sector: Optional[str] = None, sort: Optional[Literal["code", "value", "volume", "freq", "change_pct"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[MarketEodDataItem]:
         """Iterate every row of :meth:`eod` across all pages (1 Kredit per page)."""
         params: Dict[str, Any] = {"date": date, "board": board, "symbols": symbols, "sector": sector, "sort": sort, "order": order, "limit": limit, "fields": fields}
         yield from self._t.paginate("/market/eod", params)
 
-    def most_active(self, *, by: Optional[Literal["value", "volume", "freq", "gainer", "loser"]] = None, date: Optional[str] = None, board: Optional[Literal["RG", "NG", "TN", "ALL"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketMostActiveData]:
+    def most_active(self, *, by: Optional[Literal["value", "volume", "freq", "gainer", "loser"]] = None, date: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[MarketMostActiveDataItem]]:
         """GET /market/most-active — Saham teraktif
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"by": by, "date": date, "board": board, "limit": limit, "fields": fields}
+        params: Dict[str, Any] = {"by": by, "date": date, "limit": limit, "fields": fields}
         return self._t.request("GET", "/market/most-active", params, if_none_match=if_none_match)
 
     def movers(self, *, date: Optional[str] = None, type: Optional[Literal["gainer", "loser", "both"]] = None, min_value: Optional[float] = None, limit: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketMoversData]:
@@ -703,7 +1136,7 @@ class MarketAPI:
         params: Dict[str, Any] = {"date": date, "type": type, "min_value": min_value, "limit": limit, "fields": fields}
         return self._t.request("GET", "/market/movers", params, if_none_match=if_none_match)
 
-    def bubbles(self, *, date: Optional[str] = None, window: Optional[Literal["1s", "5s", "10s", "30s", "1m", "3m", "5m", "15m", "30m", "1H", "1D", "5D", "20D"]] = None, symbols: Optional[str] = None, sort: Optional[Literal["value", "change_pct", "delta_value", "delta_pct", "rvol", "symbol"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[MarketBubblesDataItem]]:
+    def bubbles(self, *, date: Optional[str] = None, window: Optional[Literal["1s", "5s", "10s", "30s", "1m", "3m", "5m", "15m", "30m", "1H", "1D", "5D", "20D"]] = None, symbols: Optional[str] = None, sort: Optional[Literal["value", "change_pct", "delta_value", "delta_pct", "rvol", "symbol"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketBubblesData]:
         """GET /market/bubbles — Peta aliran dana (bubbles)
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
@@ -711,23 +1144,13 @@ class MarketAPI:
         params: Dict[str, Any] = {"date": date, "window": window, "symbols": symbols, "sort": sort, "order": order, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", "/market/bubbles", params, if_none_match=if_none_match)
 
-    def bubbles_iter(self, *, date: Optional[str] = None, window: Optional[Literal["1s", "5s", "10s", "30s", "1m", "3m", "5m", "15m", "30m", "1H", "1D", "5D", "20D"]] = None, symbols: Optional[str] = None, sort: Optional[Literal["value", "change_pct", "delta_value", "delta_pct", "rvol", "symbol"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[MarketBubblesDataItem]:
-        """Iterate every row of :meth:`bubbles` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"date": date, "window": window, "symbols": symbols, "sort": sort, "order": order, "limit": limit, "fields": fields}
-        yield from self._t.paginate("/market/bubbles", params)
-
-    def net_flow(self, *, date: Optional[str] = None, symbols: Optional[str] = None, sort: Optional[Literal["net_value", "buy_value", "sell_value", "big_buy", "big_sell", "change_pct", "symbol"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[MarketNetFlowDataItem]]:
+    def net_flow(self, *, date: Optional[str] = None, symbols: Optional[str] = None, sort: Optional[Literal["net_value", "buy_value", "sell_value", "big_buy", "big_sell", "change_pct", "symbol"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketNetFlowData]:
         """GET /market/net-flow — HAKA/HAKI & Big Trade p99 seluruh saham
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
         params: Dict[str, Any] = {"date": date, "symbols": symbols, "sort": sort, "order": order, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", "/market/net-flow", params, if_none_match=if_none_match)
-
-    def net_flow_iter(self, *, date: Optional[str] = None, symbols: Optional[str] = None, sort: Optional[Literal["net_value", "buy_value", "sell_value", "big_buy", "big_sell", "change_pct", "symbol"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[MarketNetFlowDataItem]:
-        """Iterate every row of :meth:`net_flow` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"date": date, "symbols": symbols, "sort": sort, "order": order, "limit": limit, "fields": fields}
-        yield from self._t.paginate("/market/net-flow", params)
 
     def foreign_flow(self, *, from_: Optional[str] = None, to: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketForeignFlowData]:
         """GET /market/foreign-flow — Aliran asing seluruh pasar
@@ -739,19 +1162,19 @@ class MarketAPI:
         params: Dict[str, Any] = {"from": from_, "to": to, "fields": fields}
         return self._t.request("GET", "/market/foreign-flow", params, if_none_match=if_none_match)
 
-    def foreign_flow_stocks(self, *, date: Optional[str] = None, from_: Optional[str] = None, to: Optional[str] = None, side: Optional[Literal["all", "accumulation", "distribution"]] = None, sort: Optional[Literal["net", "buy", "sell"]] = None, order: Optional[Literal["asc", "desc"]] = None, board: Optional[Literal["RG", "NG", "ALL"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[MarketForeignFlowStocksDataItem]]:
+    def foreign_flow_stocks(self, *, date: Optional[str] = None, side: Optional[Literal["all", "accumulation", "distribution"]] = None, order: Optional[Literal["asc", "desc"]] = None, board: Optional[Literal["RG", "NG", "ALL"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[MarketForeignFlowStocksDataItem]]:
         """GET /market/foreign-flow/stocks — Net asing per saham (semua saham)
 
         Default papan reguler (RG). `board=ALL` menjumlah RG + NG, sehingga total semua baris sama dengan net asing harian di web.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"date": date, "from": from_, "to": to, "side": side, "sort": sort, "order": order, "board": board, "limit": limit, "cursor": cursor, "fields": fields}
+        params: Dict[str, Any] = {"date": date, "side": side, "order": order, "board": board, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", "/market/foreign-flow/stocks", params, if_none_match=if_none_match)
 
-    def foreign_flow_stocks_iter(self, *, date: Optional[str] = None, from_: Optional[str] = None, to: Optional[str] = None, side: Optional[Literal["all", "accumulation", "distribution"]] = None, sort: Optional[Literal["net", "buy", "sell"]] = None, order: Optional[Literal["asc", "desc"]] = None, board: Optional[Literal["RG", "NG", "ALL"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[MarketForeignFlowStocksDataItem]:
+    def foreign_flow_stocks_iter(self, *, date: Optional[str] = None, side: Optional[Literal["all", "accumulation", "distribution"]] = None, order: Optional[Literal["asc", "desc"]] = None, board: Optional[Literal["RG", "NG", "ALL"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[MarketForeignFlowStocksDataItem]:
         """Iterate every row of :meth:`foreign_flow_stocks` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"date": date, "from": from_, "to": to, "side": side, "sort": sort, "order": order, "board": board, "limit": limit, "fields": fields}
+        params: Dict[str, Any] = {"date": date, "side": side, "order": order, "board": board, "limit": limit, "fields": fields}
         yield from self._t.paginate("/market/foreign-flow/stocks", params)
 
     def flow(self, *, date: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketFlowData]:
@@ -782,20 +1205,20 @@ class MarketAPI:
         params: Dict[str, Any] = {"date": date, "slot": slot, "limit": limit, "fields": fields}
         return self._t.request("GET", "/market/premarket-auction", params, if_none_match=if_none_match)
 
-    def scripless(self, *, date: Optional[str] = None, from_: Optional[str] = None, to: Optional[str] = None, symbol: Optional[str] = None, event_type: Optional[str] = None, min_lots: Optional[int] = None, min_pct_outstanding: Optional[float] = None, only_conversions: Optional[bool] = None, sort: Optional[Literal["lot", "pct_outstanding", "value", "date"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[MarketScriplessDataItem]]:
+    def scripless(self, *, from_: Optional[str] = None, to: Optional[str] = None, symbol: Optional[str] = None, event_type: Optional[str] = None, min_lots: Optional[int] = None, min_pct_outstanding: Optional[float] = None, sort: Optional[Literal["date", "lot", "pct_outstanding", "value"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[MarketScriplessDataItem]]:
         """GET /market/scripless — Event konversi scripless
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"date": date, "from": from_, "to": to, "symbol": symbol, "event_type": event_type, "min_lots": min_lots, "min_pct_outstanding": min_pct_outstanding, "only_conversions": only_conversions, "sort": sort, "order": order, "limit": limit, "cursor": cursor, "fields": fields}
+        params: Dict[str, Any] = {"from": from_, "to": to, "symbol": symbol, "event_type": event_type, "min_lots": min_lots, "min_pct_outstanding": min_pct_outstanding, "sort": sort, "order": order, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", "/market/scripless", params, if_none_match=if_none_match)
 
-    def scripless_iter(self, *, date: Optional[str] = None, from_: Optional[str] = None, to: Optional[str] = None, symbol: Optional[str] = None, event_type: Optional[str] = None, min_lots: Optional[int] = None, min_pct_outstanding: Optional[float] = None, only_conversions: Optional[bool] = None, sort: Optional[Literal["lot", "pct_outstanding", "value", "date"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[MarketScriplessDataItem]:
+    def scripless_iter(self, *, from_: Optional[str] = None, to: Optional[str] = None, symbol: Optional[str] = None, event_type: Optional[str] = None, min_lots: Optional[int] = None, min_pct_outstanding: Optional[float] = None, sort: Optional[Literal["date", "lot", "pct_outstanding", "value"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[MarketScriplessDataItem]:
         """Iterate every row of :meth:`scripless` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"date": date, "from": from_, "to": to, "symbol": symbol, "event_type": event_type, "min_lots": min_lots, "min_pct_outstanding": min_pct_outstanding, "only_conversions": only_conversions, "sort": sort, "order": order, "limit": limit, "fields": fields}
+        params: Dict[str, Any] = {"from": from_, "to": to, "symbol": symbol, "event_type": event_type, "min_lots": min_lots, "min_pct_outstanding": min_pct_outstanding, "sort": sort, "order": order, "limit": limit, "fields": fields}
         yield from self._t.paginate("/market/scripless", params)
 
-    def scripless_top(self, *, metric: Optional[Literal["lot", "frequency", "pct_outstanding", "value"]] = None, period: Optional[Literal["1D", "7D", "30D", "3M", "6M", "YTD"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketScriplessTopData]:
+    def scripless_top(self, *, metric: Optional[Literal["lot", "frequency", "pct_outstanding", "value"]] = None, period: Optional[Literal["1D", "7D", "30D", "3M", "6M", "YTD"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[Any]]:
         """GET /market/scripless/top — Peringkat scripless
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
@@ -810,7 +1233,7 @@ class IndicesAPI:
     def __init__(self, transport: SyncTransport) -> None:
         self._t = transport
 
-    def list(self, *, date: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[IndicesData]:
+    def list(self, *, date: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[IndicesDataItem]]:
         """GET /indices — Ringkasan semua indeks
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
@@ -818,7 +1241,7 @@ class IndicesAPI:
         params: Dict[str, Any] = {"date": date, "fields": fields}
         return self._t.request("GET", "/indices", params, if_none_match=if_none_match)
 
-    def get(self, code: str, *, interval: Optional[Literal["1m", "5m", "15m", "1h", "1d"]] = None, from_: Optional[str] = None, to: Optional[str] = None, date: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[IndicesCodeDataItem]]:
+    def get(self, code: str, *, interval: Optional[Literal["1d", "1m"]] = None, from_: Optional[str] = None, to: Optional[str] = None, date: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[IndicesCodeDataItem]]:
         """GET /indices/{code} — Candle indeks harian/intraday
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
@@ -826,12 +1249,12 @@ class IndicesAPI:
         params: Dict[str, Any] = {"interval": interval, "from": from_, "to": to, "date": date, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", f"/indices/{code}", params, if_none_match=if_none_match)
 
-    def get_iter(self, code: str, *, interval: Optional[Literal["1m", "5m", "15m", "1h", "1d"]] = None, from_: Optional[str] = None, to: Optional[str] = None, date: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[IndicesCodeDataItem]:
+    def get_iter(self, code: str, *, interval: Optional[Literal["1d", "1m"]] = None, from_: Optional[str] = None, to: Optional[str] = None, date: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[IndicesCodeDataItem]:
         """Iterate every row of :meth:`get` across all pages (1 Kredit per page)."""
         params: Dict[str, Any] = {"interval": interval, "from": from_, "to": to, "date": date, "limit": limit, "fields": fields}
         yield from self._t.paginate(f"/indices/{code}", params)
 
-    def activity(self, *, codes: Optional[str] = None, date: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[IndicesActivityData]:
+    def activity(self, *, codes: Optional[str] = None, date: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[IndicesActivityDataItem]]:
         """GET /indices/activity — Beberapa indeks sekaligus
 
         Maks 20 kode; kode tanpa data dilewati.
@@ -841,20 +1264,15 @@ class IndicesAPI:
         params: Dict[str, Any] = {"codes": codes, "date": date, "fields": fields}
         return self._t.request("GET", "/indices/activity", params, if_none_match=if_none_match)
 
-    def ihsg_flow(self, *, date: Optional[str] = None, step: Optional[Literal[1, 5, 10, 30, 60, 180, 300, 900, 1800, 3600]] = None, since: Optional[int] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[IndicesIhsgFlowDataItem]]:
+    def ihsg_flow(self, *, date: Optional[str] = None, step: Optional[Literal[60, 180, 300, 900, 1800, 3600]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[IndicesIhsgFlowData]:
         """GET /indices/ihsg/flow — HAKA/HAKI anggota IHSG per bar (IHSG Flow Trend)
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"date": date, "step": step, "since": since, "limit": limit, "cursor": cursor, "fields": fields}
+        params: Dict[str, Any] = {"date": date, "step": step, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", "/indices/ihsg/flow", params, if_none_match=if_none_match)
 
-    def ihsg_flow_iter(self, *, date: Optional[str] = None, step: Optional[Literal[1, 5, 10, 30, 60, 180, 300, 900, 1800, 3600]] = None, since: Optional[int] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[IndicesIhsgFlowDataItem]:
-        """Iterate every row of :meth:`ihsg_flow` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"date": date, "step": step, "since": since, "limit": limit, "fields": fields}
-        yield from self._t.paginate("/indices/ihsg/flow", params)
-
-    def ihsg_contributors(self, *, date: Optional[str] = None, sector: Optional[str] = None, sort: Optional[Literal["points", "weight", "change_pct", "turnover"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[IndicesIhsgContributorsData]:
+    def ihsg_contributors(self, *, date: Optional[str] = None, sector: Optional[str] = None, sort: Optional[Literal["points", "weight", "change_pct", "turnover"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[IndicesIhsgContributorsDataItem]]:
         """GET /indices/ihsg/contributors — IHSG Leaders & Laggards (poin per saham)
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
@@ -870,7 +1288,7 @@ class IndicesAPI:
         params: Dict[str, Any] = {"date": date, "sort": sort, "order": order, "fields": fields}
         return self._t.request("GET", "/indices/ihsg/sectors", params, if_none_match=if_none_match)
 
-    def ihsg_sectors_rotation(self, *, date: Optional[str] = None, min_turnover: Optional[float] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[IndicesIhsgSectorsRotationData]:
+    def ihsg_sectors_rotation(self, *, date: Optional[str] = None, min_turnover: Optional[float] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[IndicesIhsgSectorsRotationDataItem]]:
         """GET /indices/ihsg/sectors/rotation — Sector Rotation (harga vs agresi)
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
@@ -878,7 +1296,7 @@ class IndicesAPI:
         params: Dict[str, Any] = {"date": date, "min_turnover": min_turnover, "fields": fields}
         return self._t.request("GET", "/indices/ihsg/sectors/rotation", params, if_none_match=if_none_match)
 
-    def ihsg_clusters(self, *, date: Optional[str] = None, per_sector: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[IndicesIhsgClustersData]:
+    def ihsg_clusters(self, *, date: Optional[str] = None, per_sector: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[IndicesIhsgClustersDataItem]]:
         """GET /indices/ihsg/clusters — Mover Clusters per sektor
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
@@ -886,7 +1304,7 @@ class IndicesAPI:
         params: Dict[str, Any] = {"date": date, "per_sector": per_sector, "fields": fields}
         return self._t.request("GET", "/indices/ihsg/clusters", params, if_none_match=if_none_match)
 
-    def ptb(self, *, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[IndicesPtbData]:
+    def ptb(self, *, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[IndicesPtbDataItem]]:
         """GET /indices/ptb — Index PTB: konstituen aktif
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
@@ -914,23 +1332,23 @@ class StocksAPI:
     def __init__(self, transport: SyncTransport) -> None:
         self._t = transport
 
-    def profile(self, symbol: str, *, include: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolProfileData]:
+    def profile(self, symbol: str, *, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolProfileData]:
         """GET /stocks/{symbol}/profile — Profil emiten
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"include": include, "fields": fields}
+        params: Dict[str, Any] = {"fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/profile", params, if_none_match=if_none_match)
 
     def quote(self, symbol: str, *, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolQuoteData]:
-        """GET /stocks/{symbol}/quote — Harga & statistik terkini
+        """GET /stocks/{symbol}/quote — Quote: harga & statistik terkini
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
         params: Dict[str, Any] = {"fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/quote", params, if_none_match=if_none_match)
 
-    def ohlcv(self, symbol: str, *, interval: Optional[Literal["1m", "5m", "15m", "30m", "1h", "1d", "1w", "1mo"]] = None, from_: Optional[str] = None, to: Optional[str] = None, board: Optional[Literal["RG", "NG", "TN", "ALL"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolOhlcvDataItem]]:
+    def ohlcv(self, symbol: str, *, interval: Optional[Literal["1d"]] = None, from_: Optional[str] = None, to: Optional[str] = None, board: Optional[Literal["RG", "NG", "TN"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolOhlcvDataItem]]:
         """GET /stocks/{symbol}/ohlcv — Candle harian / intraday
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
@@ -938,22 +1356,22 @@ class StocksAPI:
         params: Dict[str, Any] = {"interval": interval, "from": from_, "to": to, "board": board, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/ohlcv", params, if_none_match=if_none_match)
 
-    def ohlcv_iter(self, symbol: str, *, interval: Optional[Literal["1m", "5m", "15m", "30m", "1h", "1d", "1w", "1mo"]] = None, from_: Optional[str] = None, to: Optional[str] = None, board: Optional[Literal["RG", "NG", "TN", "ALL"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[StocksSymbolOhlcvDataItem]:
+    def ohlcv_iter(self, symbol: str, *, interval: Optional[Literal["1d"]] = None, from_: Optional[str] = None, to: Optional[str] = None, board: Optional[Literal["RG", "NG", "TN"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[StocksSymbolOhlcvDataItem]:
         """Iterate every row of :meth:`ohlcv` across all pages (1 Kredit per page)."""
         params: Dict[str, Any] = {"interval": interval, "from": from_, "to": to, "board": board, "limit": limit, "fields": fields}
         yield from self._t.paginate(f"/stocks/{symbol}/ohlcv", params)
 
-    def corporate_actions(self, symbol: str, *, type: Optional[str] = None, stage: Optional[str] = None, from_: Optional[str] = None, to: Optional[str] = None, sort: Optional[Literal["announced", "effective", "type"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolCorporateActionsDataItem]]:
+    def corporate_actions(self, symbol: str, *, type: Optional[str] = None, stage: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolCorporateActionsDataItem]]:
         """GET /stocks/{symbol}/corporate-actions — Aksi korporasi
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"type": type, "stage": stage, "from": from_, "to": to, "sort": sort, "order": order, "limit": limit, "cursor": cursor, "fields": fields}
+        params: Dict[str, Any] = {"type": type, "stage": stage, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/corporate-actions", params, if_none_match=if_none_match)
 
-    def corporate_actions_iter(self, symbol: str, *, type: Optional[str] = None, stage: Optional[str] = None, from_: Optional[str] = None, to: Optional[str] = None, sort: Optional[Literal["announced", "effective", "type"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[StocksSymbolCorporateActionsDataItem]:
+    def corporate_actions_iter(self, symbol: str, *, type: Optional[str] = None, stage: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[StocksSymbolCorporateActionsDataItem]:
         """Iterate every row of :meth:`corporate_actions` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"type": type, "stage": stage, "from": from_, "to": to, "sort": sort, "order": order, "limit": limit, "fields": fields}
+        params: Dict[str, Any] = {"type": type, "stage": stage, "limit": limit, "fields": fields}
         yield from self._t.paginate(f"/stocks/{symbol}/corporate-actions", params)
 
     def foreign_flow(self, symbol: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, board: Optional[Literal["RG", "NG", "ALL"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolForeignFlowDataItem]]:
@@ -971,25 +1389,20 @@ class StocksAPI:
         params: Dict[str, Any] = {"from": from_, "to": to, "period": period, "board": board, "limit": limit, "fields": fields}
         yield from self._t.paginate(f"/stocks/{symbol}/foreign-flow", params)
 
-    def scripless(self, symbol: str, *, view: Optional[Literal["daily", "monthly", "events"]] = None, from_: Optional[str] = None, to: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolScriplessDataItem]]:
+    def scripless(self, symbol: str, *, from_: Optional[str] = None, to: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[Any]]:
         """GET /stocks/{symbol}/scripless — Riwayat scripless satu saham
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"view": view, "from": from_, "to": to, "limit": limit, "cursor": cursor, "fields": fields}
+        params: Dict[str, Any] = {"from": from_, "to": to, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/scripless", params, if_none_match=if_none_match)
 
-    def scripless_iter(self, symbol: str, *, view: Optional[Literal["daily", "monthly", "events"]] = None, from_: Optional[str] = None, to: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[StocksSymbolScriplessDataItem]:
-        """Iterate every row of :meth:`scripless` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"view": view, "from": from_, "to": to, "limit": limit, "fields": fields}
-        yield from self._t.paginate(f"/stocks/{symbol}/scripless", params)
-
-    def technical(self, symbol: str, *, date: Optional[str] = None, indicators: Optional[str] = None, rsi_period: Optional[int] = None, macd: Optional[str] = None, sma: Optional[str] = None, ema: Optional[str] = None, series: Optional[bool] = None, lookback: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolTechnicalData]:
+    def technical(self, symbol: str, *, date: Optional[str] = None, rsi_period: Optional[int] = None, macd: Optional[str] = None, sma: Optional[str] = None, ema: Optional[str] = None, series: Optional[bool] = None, lookback: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolTechnicalData]:
         """GET /stocks/{symbol}/technical — Technical Reading: tren, indikator, S/R, sinyal
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"date": date, "indicators": indicators, "rsi_period": rsi_period, "macd": macd, "sma": sma, "ema": ema, "series": series, "lookback": lookback, "fields": fields}
+        params: Dict[str, Any] = {"date": date, "rsi_period": rsi_period, "macd": macd, "sma": sma, "ema": ema, "series": series, "lookback": lookback, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/technical", params, if_none_match=if_none_match)
 
     def performance(self, symbol: str, *, date: Optional[str] = None, periods: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolPerformanceData]:
@@ -1000,46 +1413,46 @@ class StocksAPI:
         params: Dict[str, Any] = {"date": date, "periods": periods, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/performance", params, if_none_match=if_none_match)
 
-    def orderbook(self, symbol: str, *, depth: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolOrderbookData]:
+    def orderbook(self, symbol: str, *, depth: Optional[int] = None, date: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolOrderbookData]:
         """GET /stocks/{symbol}/orderbook — Order book terkini (snapshot)
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"depth": depth, "fields": fields}
+        params: Dict[str, Any] = {"depth": depth, "date": date, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/orderbook", params, if_none_match=if_none_match)
 
-    def orderflow(self, symbol: str, *, date: Optional[str] = None, tf: Optional[Literal["1s", "5s", "10s", "30s", "1m", "3m", "5m", "15m", "30m", "1H", "1D"]] = None, days: Optional[int] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, include: Optional[str] = None, big: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolOrderflowDataItem]]:
+    def orderflow(self, symbol: str, *, date: Optional[str] = None, tf: Optional[Literal["1s", "5s", "10s", "30s", "1m", "3m", "5m", "15m", "30m", "1H", "1D"]] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, include: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolOrderflowDataItem]]:
         """GET /stocks/{symbol}/orderflow — Bar order flow: delta, CVD, VWAP, POC, footprint
 
-        **Kredit:** Sesi hari ini: 5 kredit per 1.000 trade yang belum dibayar (min 5). Sesi selesai: 1 kredit per halaman
+        **Kredit:** Sesi hari ini: 5 kredit per 1.000 trade yang belum dibayar akun ini untuk saham itu hari itu, minimal 5 per request; limit/filter tidak mengubah biaya. Sesi selesai: 1 kredit per halaman
         """
-        params: Dict[str, Any] = {"date": date, "tf": tf, "days": days, "from_time": from_time, "to_time": to_time, "include": include, "big": big, "limit": limit, "cursor": cursor, "fields": fields}
+        params: Dict[str, Any] = {"date": date, "tf": tf, "from_time": from_time, "to_time": to_time, "include": include, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/orderflow", params, if_none_match=if_none_match)
 
-    def orderflow_iter(self, symbol: str, *, date: Optional[str] = None, tf: Optional[Literal["1s", "5s", "10s", "30s", "1m", "3m", "5m", "15m", "30m", "1H", "1D"]] = None, days: Optional[int] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, include: Optional[str] = None, big: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[StocksSymbolOrderflowDataItem]:
+    def orderflow_iter(self, symbol: str, *, date: Optional[str] = None, tf: Optional[Literal["1s", "5s", "10s", "30s", "1m", "3m", "5m", "15m", "30m", "1H", "1D"]] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, include: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[StocksSymbolOrderflowDataItem]:
         """Iterate every row of :meth:`orderflow` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"date": date, "tf": tf, "days": days, "from_time": from_time, "to_time": to_time, "include": include, "big": big, "limit": limit, "fields": fields}
+        params: Dict[str, Any] = {"date": date, "tf": tf, "from_time": from_time, "to_time": to_time, "include": include, "limit": limit, "fields": fields}
         yield from self._t.paginate(f"/stocks/{symbol}/orderflow", params)
 
-    def trades(self, symbol: str, *, date: Optional[str] = None, side: Optional[Literal["all", "buy", "sell", "auction"]] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, min_value: Optional[float] = None, min_lots: Optional[int] = None, price_from: Optional[float] = None, price_to: Optional[float] = None, broker: Optional[str] = None, investor: Optional[Literal["all", "foreign", "domestic"]] = None, board: Optional[Literal["RG", "NG", "TN", "ALL"]] = None, sort: Optional[Literal["time_asc", "time_desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolTradesDataItem]]:
+    def trades(self, symbol: str, *, date: Optional[str] = None, side: Optional[Literal["all", "buy", "sell", "auction"]] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, min_value: Optional[float] = None, min_lots: Optional[int] = None, price_from: Optional[float] = None, price_to: Optional[float] = None, broker: Optional[str] = None, investor: Optional[Literal["all", "foreign", "domestic"]] = None, sort: Optional[Literal["time_asc", "time_desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolTradesDataItem]]:
         """GET /stocks/{symbol}/trades — Done trade
 
         Selama sesi berjalan, kode broker disembunyikan.
 
-        **Kredit:** Sesi hari ini: 5 kredit per 1.000 trade yang belum dibayar (min 5). Sesi selesai: 1 kredit per halaman
+        **Kredit:** Sesi hari ini: 5 kredit per 1.000 trade yang belum dibayar akun ini untuk saham itu hari itu, minimal 5 per request; limit/filter tidak mengubah biaya. Sesi selesai: 1 kredit per halaman
         """
-        params: Dict[str, Any] = {"date": date, "side": side, "from_time": from_time, "to_time": to_time, "min_value": min_value, "min_lots": min_lots, "price_from": price_from, "price_to": price_to, "broker": broker, "investor": investor, "board": board, "sort": sort, "limit": limit, "cursor": cursor, "fields": fields}
+        params: Dict[str, Any] = {"date": date, "side": side, "from_time": from_time, "to_time": to_time, "min_value": min_value, "min_lots": min_lots, "price_from": price_from, "price_to": price_to, "broker": broker, "investor": investor, "sort": sort, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/trades", params, if_none_match=if_none_match)
 
-    def trades_iter(self, symbol: str, *, date: Optional[str] = None, side: Optional[Literal["all", "buy", "sell", "auction"]] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, min_value: Optional[float] = None, min_lots: Optional[int] = None, price_from: Optional[float] = None, price_to: Optional[float] = None, broker: Optional[str] = None, investor: Optional[Literal["all", "foreign", "domestic"]] = None, board: Optional[Literal["RG", "NG", "TN", "ALL"]] = None, sort: Optional[Literal["time_asc", "time_desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[StocksSymbolTradesDataItem]:
+    def trades_iter(self, symbol: str, *, date: Optional[str] = None, side: Optional[Literal["all", "buy", "sell", "auction"]] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, min_value: Optional[float] = None, min_lots: Optional[int] = None, price_from: Optional[float] = None, price_to: Optional[float] = None, broker: Optional[str] = None, investor: Optional[Literal["all", "foreign", "domestic"]] = None, sort: Optional[Literal["time_asc", "time_desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[StocksSymbolTradesDataItem]:
         """Iterate every row of :meth:`trades` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"date": date, "side": side, "from_time": from_time, "to_time": to_time, "min_value": min_value, "min_lots": min_lots, "price_from": price_from, "price_to": price_to, "broker": broker, "investor": investor, "board": board, "sort": sort, "limit": limit, "fields": fields}
+        params: Dict[str, Any] = {"date": date, "side": side, "from_time": from_time, "to_time": to_time, "min_value": min_value, "min_lots": min_lots, "price_from": price_from, "price_to": price_to, "broker": broker, "investor": investor, "sort": sort, "limit": limit, "fields": fields}
         yield from self._t.paginate(f"/stocks/{symbol}/trades", params)
 
     def trades_summary(self, symbol: str, *, date: Optional[str] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolTradesSummaryData]:
         """GET /stocks/{symbol}/trades/summary — Done Summary: lot HAKA/HAKI per harga
 
-        **Kredit:** Sesi hari ini: 5 kredit per 1.000 trade yang belum dibayar (min 5). Sesi selesai: 1 kredit per halaman
+        **Kredit:** Sesi hari ini: 5 kredit per 1.000 trade yang belum dibayar akun ini untuk saham itu hari itu, minimal 5 per request; limit/filter tidak mengubah biaya. Sesi selesai: 1 kredit per halaman
         """
         params: Dict[str, Any] = {"date": date, "from_time": from_time, "to_time": to_time, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/trades/summary", params, if_none_match=if_none_match)
@@ -1047,7 +1460,7 @@ class StocksAPI:
     def flow_summary(self, symbol: str, *, date: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolFlowSummaryData]:
         """GET /stocks/{symbol}/flow-summary — Ringkasan flow: HAKA, HAKI, net, Big Trade
 
-        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        **Kredit:** Sesi hari ini: 5 kredit per 1.000 trade yang belum dibayar akun ini untuk saham itu hari itu, minimal 5 per request; limit/filter tidak mengubah biaya. Sesi selesai: 1 kredit per halaman
         """
         params: Dict[str, Any] = {"date": date, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/flow-summary", params, if_none_match=if_none_match)
@@ -1055,7 +1468,7 @@ class StocksAPI:
     def pressure(self, symbol: str, *, date: Optional[str] = None, interval: Optional[Literal["1m", "5m", "15m"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolPressureDataItem]]:
         """GET /stocks/{symbol}/pressure — Buy/Sell Pressure per menit
 
-        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        **Kredit:** Sesi hari ini: 5 kredit per 1.000 trade yang belum dibayar akun ini untuk saham itu hari itu, minimal 5 per request; limit/filter tidak mengubah biaya. Sesi selesai: 1 kredit per halaman
         """
         params: Dict[str, Any] = {"date": date, "interval": interval, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/pressure", params, if_none_match=if_none_match)
@@ -1065,20 +1478,15 @@ class StocksAPI:
         params: Dict[str, Any] = {"date": date, "interval": interval, "limit": limit, "fields": fields}
         yield from self._t.paginate(f"/stocks/{symbol}/pressure", params)
 
-    def big_trades(self, symbol: str, *, date: Optional[str] = None, percentile: Optional[Literal["p80", "p90", "p95", "p99"]] = None, min_value: Optional[float] = None, side: Optional[Literal["all", "buy", "sell"]] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolBigTradesDataItem]]:
+    def big_trades(self, symbol: str, *, date: Optional[str] = None, percentile: Optional[Literal["p80", "p90", "p95", "p99"]] = None, min_value: Optional[float] = None, side: Optional[Literal["all", "buy", "sell"]] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBigTradesData]:
         """GET /stocks/{symbol}/big-trades — Big Trade
 
-        **Kredit:** Sesi hari ini: 5 kredit per 1.000 trade yang belum dibayar (min 5). Sesi selesai: 1 kredit per halaman
+        **Kredit:** Sesi hari ini: 5 kredit per 1.000 trade yang belum dibayar akun ini untuk saham itu hari itu, minimal 5 per request; limit/filter tidak mengubah biaya. Sesi selesai: 1 kredit per halaman
         """
         params: Dict[str, Any] = {"date": date, "percentile": percentile, "min_value": min_value, "side": side, "from_time": from_time, "to_time": to_time, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/big-trades", params, if_none_match=if_none_match)
 
-    def big_trades_iter(self, symbol: str, *, date: Optional[str] = None, percentile: Optional[Literal["p80", "p90", "p95", "p99"]] = None, min_value: Optional[float] = None, side: Optional[Literal["all", "buy", "sell"]] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[StocksSymbolBigTradesDataItem]:
-        """Iterate every row of :meth:`big_trades` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"date": date, "percentile": percentile, "min_value": min_value, "side": side, "from_time": from_time, "to_time": to_time, "limit": limit, "fields": fields}
-        yield from self._t.paginate(f"/stocks/{symbol}/big-trades", params)
-
-    def book_events(self, symbol: str, *, date: Optional[str] = None, percentile: Optional[Literal[80, 90, 95, 99]] = None, min_drop: Optional[Literal[30, 50, 70]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[Dict[str, Any]]:
+    def book_events(self, symbol: str, *, date: Optional[str] = None, percentile: Optional[Literal[80, 90, 95, 99]] = None, min_drop: Optional[Literal[30, 50, 70]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBookEventsData]:
         """GET /stocks/{symbol}/book-events — Book events (wall ditarik, absorption)
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
@@ -1086,48 +1494,40 @@ class StocksAPI:
         params: Dict[str, Any] = {"date": date, "percentile": percentile, "min_drop": min_drop, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/book-events", params, if_none_match=if_none_match)
 
-    def volume_profile(self, symbol: str, *, date: Optional[str] = None, mode: Optional[Literal["session", "previous", "composite"]] = None, days: Optional[Literal[5, 20, 60, 90]] = None, value_area: Optional[float] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, tick: Optional[float] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolVolumeProfileDataItem]]:
+    def volume_profile(self, symbol: str, *, date: Optional[str] = None, value_area: Optional[float] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolVolumeProfileData]:
         """GET /stocks/{symbol}/volume-profile — Volume profile: POC, VAH, VAL, HVN, LVN
 
-        **Kredit:** Sesi hari ini: 5 kredit per 1.000 trade yang belum dibayar (min 5). Sesi selesai: 1 kredit per halaman
+        **Kredit:** Sesi hari ini: 5 kredit per 1.000 trade yang belum dibayar akun ini untuk saham itu hari itu, minimal 5 per request; limit/filter tidak mengubah biaya. Sesi selesai: 1 kredit per halaman
         """
-        params: Dict[str, Any] = {"date": date, "mode": mode, "days": days, "value_area": value_area, "from_time": from_time, "to_time": to_time, "tick": tick, "limit": limit, "cursor": cursor, "fields": fields}
+        params: Dict[str, Any] = {"date": date, "value_area": value_area, "from_time": from_time, "to_time": to_time, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/volume-profile", params, if_none_match=if_none_match)
-
-    def volume_profile_iter(self, symbol: str, *, date: Optional[str] = None, mode: Optional[Literal["session", "previous", "composite"]] = None, days: Optional[Literal[5, 20, 60, 90]] = None, value_area: Optional[float] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, tick: Optional[float] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[StocksSymbolVolumeProfileDataItem]:
-        """Iterate every row of :meth:`volume_profile` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"date": date, "mode": mode, "days": days, "value_area": value_area, "from_time": from_time, "to_time": to_time, "tick": tick, "limit": limit, "fields": fields}
-        yield from self._t.paginate(f"/stocks/{symbol}/volume-profile", params)
 
     def auction(self, symbol: str, *, date: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolAuctionData]:
         """GET /stocks/{symbol}/auction — Auction Hub: match pre-opening, pre-closing
 
-        **Kredit:** Sesi hari ini: 5 kredit per 1.000 trade yang belum dibayar (min 5). Sesi selesai: 1 kredit per halaman
+        **Kredit:** Sesi hari ini: 5 kredit per 1.000 trade yang belum dibayar akun ini untuk saham itu hari itu, minimal 5 per request; limit/filter tidak mengubah biaya. Sesi selesai: 1 kredit per halaman
         """
         params: Dict[str, Any] = {"date": date, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/auction", params, if_none_match=if_none_match)
 
-    def heatmap(self, symbol: str, *, date: Optional[str] = None, step: Optional[int] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, depth: Optional[int] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolHeatmapDataItem]]:
+    def heatmap(self, symbol: str, *, date: Optional[str] = None, step: Optional[int] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, depth: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolHeatmapDataItem]]:
         """GET /stocks/{symbol}/heatmap — Heatmap order book per kolom waktu
 
-        **Kredit:** Sesi hari ini: 5 kredit per menit yang belum dibayar per saham. Sesi selesai: 1 kredit per halaman
+        Hanya sesi yang sudah selesai (isi `date`); semua kolom dikembalikan dalam satu respons. Heatmap sesi berjalan: WebSocket channel `heatmap`.
+
+        **Kredit:** Hanya sesi yang sudah selesai: 1 kredit per hit. Sesi berjalan (date kosong atau hari ini) ditolak 400 use_stream; pakai WebSocket channel heatmap
         """
-        params: Dict[str, Any] = {"date": date, "step": step, "from_time": from_time, "to_time": to_time, "depth": depth, "limit": limit, "cursor": cursor, "fields": fields}
+        params: Dict[str, Any] = {"date": date, "step": step, "from_time": from_time, "to_time": to_time, "depth": depth, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/heatmap", params, if_none_match=if_none_match)
 
-    def heatmap_iter(self, symbol: str, *, date: Optional[str] = None, step: Optional[int] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, depth: Optional[int] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[StocksSymbolHeatmapDataItem]:
-        """Iterate every row of :meth:`heatmap` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"date": date, "step": step, "from_time": from_time, "to_time": to_time, "depth": depth, "limit": limit, "fields": fields}
-        yield from self._t.paginate(f"/stocks/{symbol}/heatmap", params)
-
-    def brokers_summary(self, symbol: str, *, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, from_: Optional[str] = None, to: Optional[str] = None, investor: Optional[Literal["all", "foreign", "domestic"]] = None, brokers: Optional[str] = None, side: Optional[Literal["both", "buy", "sell"]] = None, top: Optional[int] = None, group_by: Optional[Literal["broker", "date"]] = None, board: Optional[Literal["RG"]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBrokersSummaryData]:
+    def brokers_summary(self, symbol: str, *, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, from_: Optional[str] = None, to: Optional[str] = None, investor: Optional[Literal["all", "foreign", "domestic"]] = None, brokers: Optional[str] = None, side: Optional[Literal["both", "buy", "sell"]] = None, top: Optional[int] = None, board: Optional[Literal["RG"]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBrokersSummaryData]:
         """GET /stocks/{symbol}/brokers/summary — Broker summary
 
         Hanya sesi yang sudah selesai (kode broker tidak dibuka saat sesi berjalan). Rentang maks 366 hari. Hanya papan reguler (RG), lihat `meta.board`.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"period": period, "from": from_, "to": to, "investor": investor, "brokers": brokers, "side": side, "top": top, "group_by": group_by, "board": board, "fields": fields}
+        params: Dict[str, Any] = {"period": period, "from": from_, "to": to, "investor": investor, "brokers": brokers, "side": side, "top": top, "board": board, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/brokers/summary", params, if_none_match=if_none_match)
 
     def brokers_net_position(self, symbol: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, brokers: Optional[str] = None, group: Optional[Literal["all", "shark", "retail"]] = None, board: Optional[Literal["RG"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolBrokersNetPositionDataItem]]:
@@ -1187,20 +1587,20 @@ class RootAPI:
     def __init__(self, transport: SyncTransport) -> None:
         self._t = transport
 
-    def compare(self, *, symbols: str, days: Optional[Literal[22, 66, 132, 250]] = None, from_: Optional[str] = None, to: Optional[str] = None, metrics: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[CompareData]:
+    def compare(self, *, symbols: str, days: Optional[Literal[22, 66, 132]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[CompareData]:
         """GET /compare — Bandingkan beberapa saham
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"symbols": symbols, "days": days, "from": from_, "to": to, "metrics": metrics, "fields": fields}
+        params: Dict[str, Any] = {"symbols": symbols, "days": days, "fields": fields}
         return self._t.request("GET", "/compare", params, if_none_match=if_none_match)
 
-    def batch(self, body: Dict[str, Any], *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[BatchData]:
+    def batch(self, body: Dict[str, Any], *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[Dict[str, Any]]:
         """POST /batch — Banyak request dalam satu panggilan
 
         Biaya = jumlah biaya tiap item; batch sendiri gratis. Item hari ini untuk data Order Flow memakai aturan 5 kredit per 1.000 trade. Kredit ditahan sebesar perkiraan maksimal, item gagal 0 kredit, sisa dikembalikan. Batas item: prepaid 10, Dev 25, Pro 50, Business 100.
 
-        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        **Kredit:** Batch sendiri gratis; biaya = jumlah biaya tiap item (item gagal 0 kredit)
         """
         params: Dict[str, Any] = {}
         return self._t.request("POST", "/batch", params, body=body, idempotency_key=idempotency_key, if_none_match=if_none_match)
@@ -1211,6 +1611,16 @@ class BrokersAPI:
 
     def __init__(self, transport: SyncTransport) -> None:
         self._t = transport
+
+    def foreign(self, *, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[Any]]:
+        """GET /brokers/foreign — Daftar kode broker asing yang dipakai perhitungan PTB
+
+        Kode broker yang PTB hitung sebagai asing pada broker summary, net position, dan foreign flow (urut A–Z). Untuk nama dan jenis semua broker gratis: `/reference/brokers?type=foreign`.
+
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        """
+        params: Dict[str, Any] = {"fields": fields}
+        return self._t.request("GET", "/brokers/foreign", params, if_none_match=if_none_match)
 
     def activity(self, code: str, *, from_: Optional[str] = None, to: Optional[str] = None, side: Optional[Literal["both", "buy", "sell"]] = None, sort: Optional[Literal["net", "buy", "sell", "value"]] = None, order: Optional[Literal["asc", "desc"]] = None, board: Optional[Literal["RG"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[BrokersCodeActivityDataItem]]:
         """GET /brokers/{code}/activity — Saham yang dibeli/dijual satu broker
@@ -1227,20 +1637,15 @@ class BrokersAPI:
         params: Dict[str, Any] = {"from": from_, "to": to, "side": side, "sort": sort, "order": order, "board": board, "limit": limit, "fields": fields}
         yield from self._t.paginate(f"/brokers/{code}/activity", params)
 
-    def stalker(self, code: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, symbol: Optional[str] = None, use_net: Optional[bool] = None, board: Optional[Literal["RG"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[BrokersCodeStalkerDataItem]]:
+    def stalker(self, code: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, symbol: Optional[str] = None, board: Optional[Literal["RG"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[BrokersCodeStalkerData]:
         """GET /brokers/{code}/stalker — Broker Stalker: jejak satu broker
 
         Hanya papan reguler (RG), lihat `meta.board`.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"from": from_, "to": to, "period": period, "symbol": symbol, "use_net": use_net, "board": board, "limit": limit, "cursor": cursor, "fields": fields}
+        params: Dict[str, Any] = {"from": from_, "to": to, "period": period, "symbol": symbol, "board": board, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", f"/brokers/{code}/stalker", params, if_none_match=if_none_match)
-
-    def stalker_iter(self, code: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, symbol: Optional[str] = None, use_net: Optional[bool] = None, board: Optional[Literal["RG"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[BrokersCodeStalkerDataItem]:
-        """Iterate every row of :meth:`stalker` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"from": from_, "to": to, "period": period, "symbol": symbol, "use_net": use_net, "board": board, "limit": limit, "fields": fields}
-        yield from self._t.paginate(f"/brokers/{code}/stalker", params)
 
     def quadrant(self, code: str, *, period: Optional[Literal["1d", "5d", "1m", "3m", "6m"]] = None, top: Optional[int] = None, board: Optional[Literal["RG"]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[BrokersCodeQuadrantData]:
         """GET /brokers/{code}/quadrant — Broker Quadrant: posisi satu broker di banyak saham
@@ -1259,7 +1664,7 @@ class RadarAPI:
     def __init__(self, transport: SyncTransport) -> None:
         self._t = transport
 
-    def market(self, *, date: Optional[str] = None, tab: Optional[Literal["acc", "dist", "mom", "big"]] = None, min_ratio: Optional[float] = None, min_turnover: Optional[float] = None, min_change_pct: Optional[float] = None, limit: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[RadarMarketData]:
+    def market(self, *, date: Optional[str] = None, tab: Optional[Literal["acc", "dist", "mom"]] = None, min_ratio: Optional[float] = None, min_turnover: Optional[float] = None, min_change_pct: Optional[float] = None, limit: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[RadarMarketDataItem]]:
         """GET /radar/market — Market Radar: akumulasi/distribusi agresif
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
@@ -1267,7 +1672,7 @@ class RadarAPI:
         params: Dict[str, Any] = {"date": date, "tab": tab, "min_ratio": min_ratio, "min_turnover": min_turnover, "min_change_pct": min_change_pct, "limit": limit, "fields": fields}
         return self._t.request("GET", "/radar/market", params, if_none_match=if_none_match)
 
-    def anomaly(self, *, date: Optional[str] = None, tab: Optional[Literal["updist", "downacc", "bigsell", "flat"]] = None, min_change_pct: Optional[float] = None, min_ratio: Optional[float] = None, min_turnover: Optional[float] = None, limit: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[RadarAnomalyData]:
+    def anomaly(self, *, date: Optional[str] = None, tab: Optional[Literal["updist", "downacc", "flat"]] = None, min_change_pct: Optional[float] = None, min_ratio: Optional[float] = None, min_turnover: Optional[float] = None, limit: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[RadarAnomalyDataItem]]:
         """GET /radar/anomaly — Anomaly Radar: divergensi harga vs agresi
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
@@ -1275,7 +1680,7 @@ class RadarAPI:
         params: Dict[str, Any] = {"date": date, "tab": tab, "min_change_pct": min_change_pct, "min_ratio": min_ratio, "min_turnover": min_turnover, "limit": limit, "fields": fields}
         return self._t.request("GET", "/radar/anomaly", params, if_none_match=if_none_match)
 
-    def technical(self, *, symbols: str, date: Optional[str] = None, rsi_period: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[RadarTechnicalData]:
+    def technical(self, *, symbols: str, date: Optional[str] = None, rsi_period: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[RadarTechnicalDataItem]]:
         """GET /radar/technical — Technical Radar untuk daftar saham
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
@@ -1290,7 +1695,7 @@ class RankingsAPI:
     def __init__(self, transport: SyncTransport) -> None:
         self._t = transport
 
-    def trade_flow(self, *, date: Optional[str] = None, by: Optional[Literal["ratio", "net", "turnover", "big_net"]] = None, order: Optional[Literal["asc", "desc"]] = None, min_turnover: Optional[float] = None, limit: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[RankingsTradeFlowData]:
+    def trade_flow(self, *, date: Optional[str] = None, by: Optional[Literal["ratio", "net", "turnover"]] = None, order: Optional[Literal["asc", "desc"]] = None, min_turnover: Optional[float] = None, limit: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[RankingsTradeFlowDataItem]]:
         """GET /rankings/trade-flow — Trade Flow Rankings
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
@@ -1326,12 +1731,12 @@ class PicksAPI:
         params: Dict[str, Any] = {"from": from_, "to": to, "result": result, "limit": limit, "fields": fields}
         yield from self._t.paginate("/picks/history", params)
 
-    def stats(self, *, days: Optional[int] = None, month: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[PicksStatsData]:
+    def stats(self, *, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[PicksStatsData]:
         """GET /picks/stats — Statistik picks
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"days": days, "month": month, "fields": fields}
+        params: Dict[str, Any] = {"fields": fields}
         return self._t.request("GET", "/picks/stats", params, if_none_match=if_none_match)
 
 
@@ -1410,7 +1815,7 @@ class AsyncReferenceAPI:
     def __init__(self, transport: AsyncTransport) -> None:
         self._t = transport
 
-    async def stocks(self, *, search: Optional[str] = None, sector: Optional[str] = None, sub_sector: Optional[str] = None, sort: Optional[Literal["code_asc", "change_pct_desc", "change_pct_asc", "value_desc", "volume_desc"]] = None, limit: Optional[int] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[ReferenceStocksData]:
+    async def stocks(self, *, search: Optional[str] = None, sector: Optional[str] = None, sub_sector: Optional[str] = None, sort: Optional[Literal["code_asc", "change_pct_desc", "change_pct_asc", "value_desc", "volume_desc"]] = None, limit: Optional[int] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[ReferenceStocksDataItem]]:
         """GET /reference/stocks — Daftar saham
 
         **Kredit:** 0 kredit (tetap kena rate limit)
@@ -1418,7 +1823,13 @@ class AsyncReferenceAPI:
         params: Dict[str, Any] = {"search": search, "sector": sector, "sub_sector": sub_sector, "sort": sort, "limit": limit, "cursor": cursor}
         return await self._t.request("GET", "/reference/stocks", params, if_none_match=if_none_match)
 
-    async def brokers(self, *, type: Optional[Literal["all", "foreign", "local"]] = None, if_none_match: Optional[str] = None) -> Response[ReferenceBrokersData]:
+    async def stocks_iter(self, *, search: Optional[str] = None, sector: Optional[str] = None, sub_sector: Optional[str] = None, sort: Optional[Literal["code_asc", "change_pct_desc", "change_pct_asc", "value_desc", "volume_desc"]] = None, limit: Optional[int] = None) -> AsyncIterator[ReferenceStocksDataItem]:
+        """Iterate every row of :meth:`stocks` across all pages (1 Kredit per page)."""
+        params: Dict[str, Any] = {"search": search, "sector": sector, "sub_sector": sub_sector, "sort": sort, "limit": limit}
+        async for row in self._t.paginate("/reference/stocks", params):
+            yield row
+
+    async def brokers(self, *, type: Optional[Literal["all", "foreign", "local"]] = None, if_none_match: Optional[str] = None) -> Response[List[ReferenceBrokersDataItem]]:
         """GET /reference/brokers — Daftar broker
 
         **Kredit:** 0 kredit (tetap kena rate limit)
@@ -1426,7 +1837,7 @@ class AsyncReferenceAPI:
         params: Dict[str, Any] = {"type": type}
         return await self._t.request("GET", "/reference/brokers", params, if_none_match=if_none_match)
 
-    async def indices(self, *, if_none_match: Optional[str] = None) -> Response[ReferenceIndicesData]:
+    async def indices(self, *, if_none_match: Optional[str] = None) -> Response[List[ReferenceIndicesDataItem]]:
         """GET /reference/indices — Daftar indeks
 
         **Kredit:** 0 kredit (tetap kena rate limit)
@@ -1434,7 +1845,7 @@ class AsyncReferenceAPI:
         params: Dict[str, Any] = {}
         return await self._t.request("GET", "/reference/indices", params, if_none_match=if_none_match)
 
-    async def sectors(self, *, if_none_match: Optional[str] = None) -> Response[ReferenceSectorsData]:
+    async def sectors(self, *, if_none_match: Optional[str] = None) -> Response[List[ReferenceSectorsDataItem]]:
         """GET /reference/sectors — Daftar sektor & sub-sektor
 
         **Kredit:** 0 kredit (tetap kena rate limit)
@@ -1442,7 +1853,7 @@ class AsyncReferenceAPI:
         params: Dict[str, Any] = {}
         return await self._t.request("GET", "/reference/sectors", params, if_none_match=if_none_match)
 
-    async def calendar(self, *, from_: Optional[str] = None, to: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[ReferenceCalendarData]:
+    async def calendar(self, *, from_: Optional[str] = None, to: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[ReferenceCalendarDataItem]]:
         """GET /reference/calendar — Kalender hari bursa
 
         **Kredit:** 0 kredit (tetap kena rate limit)
@@ -1457,7 +1868,7 @@ class AsyncMarketAPI:
     def __init__(self, transport: AsyncTransport) -> None:
         self._t = transport
 
-    async def eod(self, *, date: Optional[str] = None, board: Optional[Literal["RG", "NG", "TN", "ALL"]] = None, symbols: Optional[str] = None, sector: Optional[str] = None, sort: Optional[Literal["code", "value", "volume", "freq", "change_pct"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[MarketEodDataItem]]:
+    async def eod(self, *, date: Optional[str] = None, board: Optional[Literal["RG", "NG", "TN"]] = None, symbols: Optional[str] = None, sector: Optional[str] = None, sort: Optional[Literal["code", "value", "volume", "freq", "change_pct"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[MarketEodDataItem]]:
         """GET /market/eod — OHLCV seluruh saham satu tanggal
 
         Satu halaman memuat ±1.000 saham, jadi seluruh pasar = 1 kredit.
@@ -1467,18 +1878,18 @@ class AsyncMarketAPI:
         params: Dict[str, Any] = {"date": date, "board": board, "symbols": symbols, "sector": sector, "sort": sort, "order": order, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", "/market/eod", params, if_none_match=if_none_match)
 
-    async def eod_iter(self, *, date: Optional[str] = None, board: Optional[Literal["RG", "NG", "TN", "ALL"]] = None, symbols: Optional[str] = None, sector: Optional[str] = None, sort: Optional[Literal["code", "value", "volume", "freq", "change_pct"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[MarketEodDataItem]:
+    async def eod_iter(self, *, date: Optional[str] = None, board: Optional[Literal["RG", "NG", "TN"]] = None, symbols: Optional[str] = None, sector: Optional[str] = None, sort: Optional[Literal["code", "value", "volume", "freq", "change_pct"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[MarketEodDataItem]:
         """Iterate every row of :meth:`eod` across all pages (1 Kredit per page)."""
         params: Dict[str, Any] = {"date": date, "board": board, "symbols": symbols, "sector": sector, "sort": sort, "order": order, "limit": limit, "fields": fields}
         async for row in self._t.paginate("/market/eod", params):
             yield row
 
-    async def most_active(self, *, by: Optional[Literal["value", "volume", "freq", "gainer", "loser"]] = None, date: Optional[str] = None, board: Optional[Literal["RG", "NG", "TN", "ALL"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketMostActiveData]:
+    async def most_active(self, *, by: Optional[Literal["value", "volume", "freq", "gainer", "loser"]] = None, date: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[MarketMostActiveDataItem]]:
         """GET /market/most-active — Saham teraktif
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"by": by, "date": date, "board": board, "limit": limit, "fields": fields}
+        params: Dict[str, Any] = {"by": by, "date": date, "limit": limit, "fields": fields}
         return await self._t.request("GET", "/market/most-active", params, if_none_match=if_none_match)
 
     async def movers(self, *, date: Optional[str] = None, type: Optional[Literal["gainer", "loser", "both"]] = None, min_value: Optional[float] = None, limit: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketMoversData]:
@@ -1489,7 +1900,7 @@ class AsyncMarketAPI:
         params: Dict[str, Any] = {"date": date, "type": type, "min_value": min_value, "limit": limit, "fields": fields}
         return await self._t.request("GET", "/market/movers", params, if_none_match=if_none_match)
 
-    async def bubbles(self, *, date: Optional[str] = None, window: Optional[Literal["1s", "5s", "10s", "30s", "1m", "3m", "5m", "15m", "30m", "1H", "1D", "5D", "20D"]] = None, symbols: Optional[str] = None, sort: Optional[Literal["value", "change_pct", "delta_value", "delta_pct", "rvol", "symbol"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[MarketBubblesDataItem]]:
+    async def bubbles(self, *, date: Optional[str] = None, window: Optional[Literal["1s", "5s", "10s", "30s", "1m", "3m", "5m", "15m", "30m", "1H", "1D", "5D", "20D"]] = None, symbols: Optional[str] = None, sort: Optional[Literal["value", "change_pct", "delta_value", "delta_pct", "rvol", "symbol"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketBubblesData]:
         """GET /market/bubbles — Peta aliran dana (bubbles)
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
@@ -1497,25 +1908,13 @@ class AsyncMarketAPI:
         params: Dict[str, Any] = {"date": date, "window": window, "symbols": symbols, "sort": sort, "order": order, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", "/market/bubbles", params, if_none_match=if_none_match)
 
-    async def bubbles_iter(self, *, date: Optional[str] = None, window: Optional[Literal["1s", "5s", "10s", "30s", "1m", "3m", "5m", "15m", "30m", "1H", "1D", "5D", "20D"]] = None, symbols: Optional[str] = None, sort: Optional[Literal["value", "change_pct", "delta_value", "delta_pct", "rvol", "symbol"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[MarketBubblesDataItem]:
-        """Iterate every row of :meth:`bubbles` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"date": date, "window": window, "symbols": symbols, "sort": sort, "order": order, "limit": limit, "fields": fields}
-        async for row in self._t.paginate("/market/bubbles", params):
-            yield row
-
-    async def net_flow(self, *, date: Optional[str] = None, symbols: Optional[str] = None, sort: Optional[Literal["net_value", "buy_value", "sell_value", "big_buy", "big_sell", "change_pct", "symbol"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[MarketNetFlowDataItem]]:
+    async def net_flow(self, *, date: Optional[str] = None, symbols: Optional[str] = None, sort: Optional[Literal["net_value", "buy_value", "sell_value", "big_buy", "big_sell", "change_pct", "symbol"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketNetFlowData]:
         """GET /market/net-flow — HAKA/HAKI & Big Trade p99 seluruh saham
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
         params: Dict[str, Any] = {"date": date, "symbols": symbols, "sort": sort, "order": order, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", "/market/net-flow", params, if_none_match=if_none_match)
-
-    async def net_flow_iter(self, *, date: Optional[str] = None, symbols: Optional[str] = None, sort: Optional[Literal["net_value", "buy_value", "sell_value", "big_buy", "big_sell", "change_pct", "symbol"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[MarketNetFlowDataItem]:
-        """Iterate every row of :meth:`net_flow` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"date": date, "symbols": symbols, "sort": sort, "order": order, "limit": limit, "fields": fields}
-        async for row in self._t.paginate("/market/net-flow", params):
-            yield row
 
     async def foreign_flow(self, *, from_: Optional[str] = None, to: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketForeignFlowData]:
         """GET /market/foreign-flow — Aliran asing seluruh pasar
@@ -1527,19 +1926,19 @@ class AsyncMarketAPI:
         params: Dict[str, Any] = {"from": from_, "to": to, "fields": fields}
         return await self._t.request("GET", "/market/foreign-flow", params, if_none_match=if_none_match)
 
-    async def foreign_flow_stocks(self, *, date: Optional[str] = None, from_: Optional[str] = None, to: Optional[str] = None, side: Optional[Literal["all", "accumulation", "distribution"]] = None, sort: Optional[Literal["net", "buy", "sell"]] = None, order: Optional[Literal["asc", "desc"]] = None, board: Optional[Literal["RG", "NG", "ALL"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[MarketForeignFlowStocksDataItem]]:
+    async def foreign_flow_stocks(self, *, date: Optional[str] = None, side: Optional[Literal["all", "accumulation", "distribution"]] = None, order: Optional[Literal["asc", "desc"]] = None, board: Optional[Literal["RG", "NG", "ALL"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[MarketForeignFlowStocksDataItem]]:
         """GET /market/foreign-flow/stocks — Net asing per saham (semua saham)
 
         Default papan reguler (RG). `board=ALL` menjumlah RG + NG, sehingga total semua baris sama dengan net asing harian di web.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"date": date, "from": from_, "to": to, "side": side, "sort": sort, "order": order, "board": board, "limit": limit, "cursor": cursor, "fields": fields}
+        params: Dict[str, Any] = {"date": date, "side": side, "order": order, "board": board, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", "/market/foreign-flow/stocks", params, if_none_match=if_none_match)
 
-    async def foreign_flow_stocks_iter(self, *, date: Optional[str] = None, from_: Optional[str] = None, to: Optional[str] = None, side: Optional[Literal["all", "accumulation", "distribution"]] = None, sort: Optional[Literal["net", "buy", "sell"]] = None, order: Optional[Literal["asc", "desc"]] = None, board: Optional[Literal["RG", "NG", "ALL"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[MarketForeignFlowStocksDataItem]:
+    async def foreign_flow_stocks_iter(self, *, date: Optional[str] = None, side: Optional[Literal["all", "accumulation", "distribution"]] = None, order: Optional[Literal["asc", "desc"]] = None, board: Optional[Literal["RG", "NG", "ALL"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[MarketForeignFlowStocksDataItem]:
         """Iterate every row of :meth:`foreign_flow_stocks` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"date": date, "from": from_, "to": to, "side": side, "sort": sort, "order": order, "board": board, "limit": limit, "fields": fields}
+        params: Dict[str, Any] = {"date": date, "side": side, "order": order, "board": board, "limit": limit, "fields": fields}
         async for row in self._t.paginate("/market/foreign-flow/stocks", params):
             yield row
 
@@ -1571,21 +1970,21 @@ class AsyncMarketAPI:
         params: Dict[str, Any] = {"date": date, "slot": slot, "limit": limit, "fields": fields}
         return await self._t.request("GET", "/market/premarket-auction", params, if_none_match=if_none_match)
 
-    async def scripless(self, *, date: Optional[str] = None, from_: Optional[str] = None, to: Optional[str] = None, symbol: Optional[str] = None, event_type: Optional[str] = None, min_lots: Optional[int] = None, min_pct_outstanding: Optional[float] = None, only_conversions: Optional[bool] = None, sort: Optional[Literal["lot", "pct_outstanding", "value", "date"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[MarketScriplessDataItem]]:
+    async def scripless(self, *, from_: Optional[str] = None, to: Optional[str] = None, symbol: Optional[str] = None, event_type: Optional[str] = None, min_lots: Optional[int] = None, min_pct_outstanding: Optional[float] = None, sort: Optional[Literal["date", "lot", "pct_outstanding", "value"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[MarketScriplessDataItem]]:
         """GET /market/scripless — Event konversi scripless
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"date": date, "from": from_, "to": to, "symbol": symbol, "event_type": event_type, "min_lots": min_lots, "min_pct_outstanding": min_pct_outstanding, "only_conversions": only_conversions, "sort": sort, "order": order, "limit": limit, "cursor": cursor, "fields": fields}
+        params: Dict[str, Any] = {"from": from_, "to": to, "symbol": symbol, "event_type": event_type, "min_lots": min_lots, "min_pct_outstanding": min_pct_outstanding, "sort": sort, "order": order, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", "/market/scripless", params, if_none_match=if_none_match)
 
-    async def scripless_iter(self, *, date: Optional[str] = None, from_: Optional[str] = None, to: Optional[str] = None, symbol: Optional[str] = None, event_type: Optional[str] = None, min_lots: Optional[int] = None, min_pct_outstanding: Optional[float] = None, only_conversions: Optional[bool] = None, sort: Optional[Literal["lot", "pct_outstanding", "value", "date"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[MarketScriplessDataItem]:
+    async def scripless_iter(self, *, from_: Optional[str] = None, to: Optional[str] = None, symbol: Optional[str] = None, event_type: Optional[str] = None, min_lots: Optional[int] = None, min_pct_outstanding: Optional[float] = None, sort: Optional[Literal["date", "lot", "pct_outstanding", "value"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[MarketScriplessDataItem]:
         """Iterate every row of :meth:`scripless` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"date": date, "from": from_, "to": to, "symbol": symbol, "event_type": event_type, "min_lots": min_lots, "min_pct_outstanding": min_pct_outstanding, "only_conversions": only_conversions, "sort": sort, "order": order, "limit": limit, "fields": fields}
+        params: Dict[str, Any] = {"from": from_, "to": to, "symbol": symbol, "event_type": event_type, "min_lots": min_lots, "min_pct_outstanding": min_pct_outstanding, "sort": sort, "order": order, "limit": limit, "fields": fields}
         async for row in self._t.paginate("/market/scripless", params):
             yield row
 
-    async def scripless_top(self, *, metric: Optional[Literal["lot", "frequency", "pct_outstanding", "value"]] = None, period: Optional[Literal["1D", "7D", "30D", "3M", "6M", "YTD"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketScriplessTopData]:
+    async def scripless_top(self, *, metric: Optional[Literal["lot", "frequency", "pct_outstanding", "value"]] = None, period: Optional[Literal["1D", "7D", "30D", "3M", "6M", "YTD"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[Any]]:
         """GET /market/scripless/top — Peringkat scripless
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
@@ -1600,7 +1999,7 @@ class AsyncIndicesAPI:
     def __init__(self, transport: AsyncTransport) -> None:
         self._t = transport
 
-    async def list(self, *, date: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[IndicesData]:
+    async def list(self, *, date: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[IndicesDataItem]]:
         """GET /indices — Ringkasan semua indeks
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
@@ -1608,7 +2007,7 @@ class AsyncIndicesAPI:
         params: Dict[str, Any] = {"date": date, "fields": fields}
         return await self._t.request("GET", "/indices", params, if_none_match=if_none_match)
 
-    async def get(self, code: str, *, interval: Optional[Literal["1m", "5m", "15m", "1h", "1d"]] = None, from_: Optional[str] = None, to: Optional[str] = None, date: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[IndicesCodeDataItem]]:
+    async def get(self, code: str, *, interval: Optional[Literal["1d", "1m"]] = None, from_: Optional[str] = None, to: Optional[str] = None, date: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[IndicesCodeDataItem]]:
         """GET /indices/{code} — Candle indeks harian/intraday
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
@@ -1616,13 +2015,13 @@ class AsyncIndicesAPI:
         params: Dict[str, Any] = {"interval": interval, "from": from_, "to": to, "date": date, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", f"/indices/{code}", params, if_none_match=if_none_match)
 
-    async def get_iter(self, code: str, *, interval: Optional[Literal["1m", "5m", "15m", "1h", "1d"]] = None, from_: Optional[str] = None, to: Optional[str] = None, date: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[IndicesCodeDataItem]:
+    async def get_iter(self, code: str, *, interval: Optional[Literal["1d", "1m"]] = None, from_: Optional[str] = None, to: Optional[str] = None, date: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[IndicesCodeDataItem]:
         """Iterate every row of :meth:`get` across all pages (1 Kredit per page)."""
         params: Dict[str, Any] = {"interval": interval, "from": from_, "to": to, "date": date, "limit": limit, "fields": fields}
         async for row in self._t.paginate(f"/indices/{code}", params):
             yield row
 
-    async def activity(self, *, codes: Optional[str] = None, date: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[IndicesActivityData]:
+    async def activity(self, *, codes: Optional[str] = None, date: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[IndicesActivityDataItem]]:
         """GET /indices/activity — Beberapa indeks sekaligus
 
         Maks 20 kode; kode tanpa data dilewati.
@@ -1632,21 +2031,15 @@ class AsyncIndicesAPI:
         params: Dict[str, Any] = {"codes": codes, "date": date, "fields": fields}
         return await self._t.request("GET", "/indices/activity", params, if_none_match=if_none_match)
 
-    async def ihsg_flow(self, *, date: Optional[str] = None, step: Optional[Literal[1, 5, 10, 30, 60, 180, 300, 900, 1800, 3600]] = None, since: Optional[int] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[IndicesIhsgFlowDataItem]]:
+    async def ihsg_flow(self, *, date: Optional[str] = None, step: Optional[Literal[60, 180, 300, 900, 1800, 3600]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[IndicesIhsgFlowData]:
         """GET /indices/ihsg/flow — HAKA/HAKI anggota IHSG per bar (IHSG Flow Trend)
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"date": date, "step": step, "since": since, "limit": limit, "cursor": cursor, "fields": fields}
+        params: Dict[str, Any] = {"date": date, "step": step, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", "/indices/ihsg/flow", params, if_none_match=if_none_match)
 
-    async def ihsg_flow_iter(self, *, date: Optional[str] = None, step: Optional[Literal[1, 5, 10, 30, 60, 180, 300, 900, 1800, 3600]] = None, since: Optional[int] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[IndicesIhsgFlowDataItem]:
-        """Iterate every row of :meth:`ihsg_flow` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"date": date, "step": step, "since": since, "limit": limit, "fields": fields}
-        async for row in self._t.paginate("/indices/ihsg/flow", params):
-            yield row
-
-    async def ihsg_contributors(self, *, date: Optional[str] = None, sector: Optional[str] = None, sort: Optional[Literal["points", "weight", "change_pct", "turnover"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[IndicesIhsgContributorsData]:
+    async def ihsg_contributors(self, *, date: Optional[str] = None, sector: Optional[str] = None, sort: Optional[Literal["points", "weight", "change_pct", "turnover"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[IndicesIhsgContributorsDataItem]]:
         """GET /indices/ihsg/contributors — IHSG Leaders & Laggards (poin per saham)
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
@@ -1662,7 +2055,7 @@ class AsyncIndicesAPI:
         params: Dict[str, Any] = {"date": date, "sort": sort, "order": order, "fields": fields}
         return await self._t.request("GET", "/indices/ihsg/sectors", params, if_none_match=if_none_match)
 
-    async def ihsg_sectors_rotation(self, *, date: Optional[str] = None, min_turnover: Optional[float] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[IndicesIhsgSectorsRotationData]:
+    async def ihsg_sectors_rotation(self, *, date: Optional[str] = None, min_turnover: Optional[float] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[IndicesIhsgSectorsRotationDataItem]]:
         """GET /indices/ihsg/sectors/rotation — Sector Rotation (harga vs agresi)
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
@@ -1670,7 +2063,7 @@ class AsyncIndicesAPI:
         params: Dict[str, Any] = {"date": date, "min_turnover": min_turnover, "fields": fields}
         return await self._t.request("GET", "/indices/ihsg/sectors/rotation", params, if_none_match=if_none_match)
 
-    async def ihsg_clusters(self, *, date: Optional[str] = None, per_sector: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[IndicesIhsgClustersData]:
+    async def ihsg_clusters(self, *, date: Optional[str] = None, per_sector: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[IndicesIhsgClustersDataItem]]:
         """GET /indices/ihsg/clusters — Mover Clusters per sektor
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
@@ -1678,7 +2071,7 @@ class AsyncIndicesAPI:
         params: Dict[str, Any] = {"date": date, "per_sector": per_sector, "fields": fields}
         return await self._t.request("GET", "/indices/ihsg/clusters", params, if_none_match=if_none_match)
 
-    async def ptb(self, *, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[IndicesPtbData]:
+    async def ptb(self, *, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[IndicesPtbDataItem]]:
         """GET /indices/ptb — Index PTB: konstituen aktif
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
@@ -1707,23 +2100,23 @@ class AsyncStocksAPI:
     def __init__(self, transport: AsyncTransport) -> None:
         self._t = transport
 
-    async def profile(self, symbol: str, *, include: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolProfileData]:
+    async def profile(self, symbol: str, *, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolProfileData]:
         """GET /stocks/{symbol}/profile — Profil emiten
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"include": include, "fields": fields}
+        params: Dict[str, Any] = {"fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/profile", params, if_none_match=if_none_match)
 
     async def quote(self, symbol: str, *, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolQuoteData]:
-        """GET /stocks/{symbol}/quote — Harga & statistik terkini
+        """GET /stocks/{symbol}/quote — Quote: harga & statistik terkini
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
         params: Dict[str, Any] = {"fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/quote", params, if_none_match=if_none_match)
 
-    async def ohlcv(self, symbol: str, *, interval: Optional[Literal["1m", "5m", "15m", "30m", "1h", "1d", "1w", "1mo"]] = None, from_: Optional[str] = None, to: Optional[str] = None, board: Optional[Literal["RG", "NG", "TN", "ALL"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolOhlcvDataItem]]:
+    async def ohlcv(self, symbol: str, *, interval: Optional[Literal["1d"]] = None, from_: Optional[str] = None, to: Optional[str] = None, board: Optional[Literal["RG", "NG", "TN"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolOhlcvDataItem]]:
         """GET /stocks/{symbol}/ohlcv — Candle harian / intraday
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
@@ -1731,23 +2124,23 @@ class AsyncStocksAPI:
         params: Dict[str, Any] = {"interval": interval, "from": from_, "to": to, "board": board, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/ohlcv", params, if_none_match=if_none_match)
 
-    async def ohlcv_iter(self, symbol: str, *, interval: Optional[Literal["1m", "5m", "15m", "30m", "1h", "1d", "1w", "1mo"]] = None, from_: Optional[str] = None, to: Optional[str] = None, board: Optional[Literal["RG", "NG", "TN", "ALL"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[StocksSymbolOhlcvDataItem]:
+    async def ohlcv_iter(self, symbol: str, *, interval: Optional[Literal["1d"]] = None, from_: Optional[str] = None, to: Optional[str] = None, board: Optional[Literal["RG", "NG", "TN"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[StocksSymbolOhlcvDataItem]:
         """Iterate every row of :meth:`ohlcv` across all pages (1 Kredit per page)."""
         params: Dict[str, Any] = {"interval": interval, "from": from_, "to": to, "board": board, "limit": limit, "fields": fields}
         async for row in self._t.paginate(f"/stocks/{symbol}/ohlcv", params):
             yield row
 
-    async def corporate_actions(self, symbol: str, *, type: Optional[str] = None, stage: Optional[str] = None, from_: Optional[str] = None, to: Optional[str] = None, sort: Optional[Literal["announced", "effective", "type"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolCorporateActionsDataItem]]:
+    async def corporate_actions(self, symbol: str, *, type: Optional[str] = None, stage: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolCorporateActionsDataItem]]:
         """GET /stocks/{symbol}/corporate-actions — Aksi korporasi
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"type": type, "stage": stage, "from": from_, "to": to, "sort": sort, "order": order, "limit": limit, "cursor": cursor, "fields": fields}
+        params: Dict[str, Any] = {"type": type, "stage": stage, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/corporate-actions", params, if_none_match=if_none_match)
 
-    async def corporate_actions_iter(self, symbol: str, *, type: Optional[str] = None, stage: Optional[str] = None, from_: Optional[str] = None, to: Optional[str] = None, sort: Optional[Literal["announced", "effective", "type"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[StocksSymbolCorporateActionsDataItem]:
+    async def corporate_actions_iter(self, symbol: str, *, type: Optional[str] = None, stage: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[StocksSymbolCorporateActionsDataItem]:
         """Iterate every row of :meth:`corporate_actions` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"type": type, "stage": stage, "from": from_, "to": to, "sort": sort, "order": order, "limit": limit, "fields": fields}
+        params: Dict[str, Any] = {"type": type, "stage": stage, "limit": limit, "fields": fields}
         async for row in self._t.paginate(f"/stocks/{symbol}/corporate-actions", params):
             yield row
 
@@ -1767,26 +2160,20 @@ class AsyncStocksAPI:
         async for row in self._t.paginate(f"/stocks/{symbol}/foreign-flow", params):
             yield row
 
-    async def scripless(self, symbol: str, *, view: Optional[Literal["daily", "monthly", "events"]] = None, from_: Optional[str] = None, to: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolScriplessDataItem]]:
+    async def scripless(self, symbol: str, *, from_: Optional[str] = None, to: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[Any]]:
         """GET /stocks/{symbol}/scripless — Riwayat scripless satu saham
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"view": view, "from": from_, "to": to, "limit": limit, "cursor": cursor, "fields": fields}
+        params: Dict[str, Any] = {"from": from_, "to": to, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/scripless", params, if_none_match=if_none_match)
 
-    async def scripless_iter(self, symbol: str, *, view: Optional[Literal["daily", "monthly", "events"]] = None, from_: Optional[str] = None, to: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[StocksSymbolScriplessDataItem]:
-        """Iterate every row of :meth:`scripless` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"view": view, "from": from_, "to": to, "limit": limit, "fields": fields}
-        async for row in self._t.paginate(f"/stocks/{symbol}/scripless", params):
-            yield row
-
-    async def technical(self, symbol: str, *, date: Optional[str] = None, indicators: Optional[str] = None, rsi_period: Optional[int] = None, macd: Optional[str] = None, sma: Optional[str] = None, ema: Optional[str] = None, series: Optional[bool] = None, lookback: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolTechnicalData]:
+    async def technical(self, symbol: str, *, date: Optional[str] = None, rsi_period: Optional[int] = None, macd: Optional[str] = None, sma: Optional[str] = None, ema: Optional[str] = None, series: Optional[bool] = None, lookback: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolTechnicalData]:
         """GET /stocks/{symbol}/technical — Technical Reading: tren, indikator, S/R, sinyal
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"date": date, "indicators": indicators, "rsi_period": rsi_period, "macd": macd, "sma": sma, "ema": ema, "series": series, "lookback": lookback, "fields": fields}
+        params: Dict[str, Any] = {"date": date, "rsi_period": rsi_period, "macd": macd, "sma": sma, "ema": ema, "series": series, "lookback": lookback, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/technical", params, if_none_match=if_none_match)
 
     async def performance(self, symbol: str, *, date: Optional[str] = None, periods: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolPerformanceData]:
@@ -1797,48 +2184,48 @@ class AsyncStocksAPI:
         params: Dict[str, Any] = {"date": date, "periods": periods, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/performance", params, if_none_match=if_none_match)
 
-    async def orderbook(self, symbol: str, *, depth: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolOrderbookData]:
+    async def orderbook(self, symbol: str, *, depth: Optional[int] = None, date: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolOrderbookData]:
         """GET /stocks/{symbol}/orderbook — Order book terkini (snapshot)
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"depth": depth, "fields": fields}
+        params: Dict[str, Any] = {"depth": depth, "date": date, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/orderbook", params, if_none_match=if_none_match)
 
-    async def orderflow(self, symbol: str, *, date: Optional[str] = None, tf: Optional[Literal["1s", "5s", "10s", "30s", "1m", "3m", "5m", "15m", "30m", "1H", "1D"]] = None, days: Optional[int] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, include: Optional[str] = None, big: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolOrderflowDataItem]]:
+    async def orderflow(self, symbol: str, *, date: Optional[str] = None, tf: Optional[Literal["1s", "5s", "10s", "30s", "1m", "3m", "5m", "15m", "30m", "1H", "1D"]] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, include: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolOrderflowDataItem]]:
         """GET /stocks/{symbol}/orderflow — Bar order flow: delta, CVD, VWAP, POC, footprint
 
-        **Kredit:** Sesi hari ini: 5 kredit per 1.000 trade yang belum dibayar (min 5). Sesi selesai: 1 kredit per halaman
+        **Kredit:** Sesi hari ini: 5 kredit per 1.000 trade yang belum dibayar akun ini untuk saham itu hari itu, minimal 5 per request; limit/filter tidak mengubah biaya. Sesi selesai: 1 kredit per halaman
         """
-        params: Dict[str, Any] = {"date": date, "tf": tf, "days": days, "from_time": from_time, "to_time": to_time, "include": include, "big": big, "limit": limit, "cursor": cursor, "fields": fields}
+        params: Dict[str, Any] = {"date": date, "tf": tf, "from_time": from_time, "to_time": to_time, "include": include, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/orderflow", params, if_none_match=if_none_match)
 
-    async def orderflow_iter(self, symbol: str, *, date: Optional[str] = None, tf: Optional[Literal["1s", "5s", "10s", "30s", "1m", "3m", "5m", "15m", "30m", "1H", "1D"]] = None, days: Optional[int] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, include: Optional[str] = None, big: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[StocksSymbolOrderflowDataItem]:
+    async def orderflow_iter(self, symbol: str, *, date: Optional[str] = None, tf: Optional[Literal["1s", "5s", "10s", "30s", "1m", "3m", "5m", "15m", "30m", "1H", "1D"]] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, include: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[StocksSymbolOrderflowDataItem]:
         """Iterate every row of :meth:`orderflow` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"date": date, "tf": tf, "days": days, "from_time": from_time, "to_time": to_time, "include": include, "big": big, "limit": limit, "fields": fields}
+        params: Dict[str, Any] = {"date": date, "tf": tf, "from_time": from_time, "to_time": to_time, "include": include, "limit": limit, "fields": fields}
         async for row in self._t.paginate(f"/stocks/{symbol}/orderflow", params):
             yield row
 
-    async def trades(self, symbol: str, *, date: Optional[str] = None, side: Optional[Literal["all", "buy", "sell", "auction"]] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, min_value: Optional[float] = None, min_lots: Optional[int] = None, price_from: Optional[float] = None, price_to: Optional[float] = None, broker: Optional[str] = None, investor: Optional[Literal["all", "foreign", "domestic"]] = None, board: Optional[Literal["RG", "NG", "TN", "ALL"]] = None, sort: Optional[Literal["time_asc", "time_desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolTradesDataItem]]:
+    async def trades(self, symbol: str, *, date: Optional[str] = None, side: Optional[Literal["all", "buy", "sell", "auction"]] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, min_value: Optional[float] = None, min_lots: Optional[int] = None, price_from: Optional[float] = None, price_to: Optional[float] = None, broker: Optional[str] = None, investor: Optional[Literal["all", "foreign", "domestic"]] = None, sort: Optional[Literal["time_asc", "time_desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolTradesDataItem]]:
         """GET /stocks/{symbol}/trades — Done trade
 
         Selama sesi berjalan, kode broker disembunyikan.
 
-        **Kredit:** Sesi hari ini: 5 kredit per 1.000 trade yang belum dibayar (min 5). Sesi selesai: 1 kredit per halaman
+        **Kredit:** Sesi hari ini: 5 kredit per 1.000 trade yang belum dibayar akun ini untuk saham itu hari itu, minimal 5 per request; limit/filter tidak mengubah biaya. Sesi selesai: 1 kredit per halaman
         """
-        params: Dict[str, Any] = {"date": date, "side": side, "from_time": from_time, "to_time": to_time, "min_value": min_value, "min_lots": min_lots, "price_from": price_from, "price_to": price_to, "broker": broker, "investor": investor, "board": board, "sort": sort, "limit": limit, "cursor": cursor, "fields": fields}
+        params: Dict[str, Any] = {"date": date, "side": side, "from_time": from_time, "to_time": to_time, "min_value": min_value, "min_lots": min_lots, "price_from": price_from, "price_to": price_to, "broker": broker, "investor": investor, "sort": sort, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/trades", params, if_none_match=if_none_match)
 
-    async def trades_iter(self, symbol: str, *, date: Optional[str] = None, side: Optional[Literal["all", "buy", "sell", "auction"]] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, min_value: Optional[float] = None, min_lots: Optional[int] = None, price_from: Optional[float] = None, price_to: Optional[float] = None, broker: Optional[str] = None, investor: Optional[Literal["all", "foreign", "domestic"]] = None, board: Optional[Literal["RG", "NG", "TN", "ALL"]] = None, sort: Optional[Literal["time_asc", "time_desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[StocksSymbolTradesDataItem]:
+    async def trades_iter(self, symbol: str, *, date: Optional[str] = None, side: Optional[Literal["all", "buy", "sell", "auction"]] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, min_value: Optional[float] = None, min_lots: Optional[int] = None, price_from: Optional[float] = None, price_to: Optional[float] = None, broker: Optional[str] = None, investor: Optional[Literal["all", "foreign", "domestic"]] = None, sort: Optional[Literal["time_asc", "time_desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[StocksSymbolTradesDataItem]:
         """Iterate every row of :meth:`trades` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"date": date, "side": side, "from_time": from_time, "to_time": to_time, "min_value": min_value, "min_lots": min_lots, "price_from": price_from, "price_to": price_to, "broker": broker, "investor": investor, "board": board, "sort": sort, "limit": limit, "fields": fields}
+        params: Dict[str, Any] = {"date": date, "side": side, "from_time": from_time, "to_time": to_time, "min_value": min_value, "min_lots": min_lots, "price_from": price_from, "price_to": price_to, "broker": broker, "investor": investor, "sort": sort, "limit": limit, "fields": fields}
         async for row in self._t.paginate(f"/stocks/{symbol}/trades", params):
             yield row
 
     async def trades_summary(self, symbol: str, *, date: Optional[str] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolTradesSummaryData]:
         """GET /stocks/{symbol}/trades/summary — Done Summary: lot HAKA/HAKI per harga
 
-        **Kredit:** Sesi hari ini: 5 kredit per 1.000 trade yang belum dibayar (min 5). Sesi selesai: 1 kredit per halaman
+        **Kredit:** Sesi hari ini: 5 kredit per 1.000 trade yang belum dibayar akun ini untuk saham itu hari itu, minimal 5 per request; limit/filter tidak mengubah biaya. Sesi selesai: 1 kredit per halaman
         """
         params: Dict[str, Any] = {"date": date, "from_time": from_time, "to_time": to_time, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/trades/summary", params, if_none_match=if_none_match)
@@ -1846,7 +2233,7 @@ class AsyncStocksAPI:
     async def flow_summary(self, symbol: str, *, date: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolFlowSummaryData]:
         """GET /stocks/{symbol}/flow-summary — Ringkasan flow: HAKA, HAKI, net, Big Trade
 
-        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        **Kredit:** Sesi hari ini: 5 kredit per 1.000 trade yang belum dibayar akun ini untuk saham itu hari itu, minimal 5 per request; limit/filter tidak mengubah biaya. Sesi selesai: 1 kredit per halaman
         """
         params: Dict[str, Any] = {"date": date, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/flow-summary", params, if_none_match=if_none_match)
@@ -1854,7 +2241,7 @@ class AsyncStocksAPI:
     async def pressure(self, symbol: str, *, date: Optional[str] = None, interval: Optional[Literal["1m", "5m", "15m"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolPressureDataItem]]:
         """GET /stocks/{symbol}/pressure — Buy/Sell Pressure per menit
 
-        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        **Kredit:** Sesi hari ini: 5 kredit per 1.000 trade yang belum dibayar akun ini untuk saham itu hari itu, minimal 5 per request; limit/filter tidak mengubah biaya. Sesi selesai: 1 kredit per halaman
         """
         params: Dict[str, Any] = {"date": date, "interval": interval, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/pressure", params, if_none_match=if_none_match)
@@ -1865,21 +2252,15 @@ class AsyncStocksAPI:
         async for row in self._t.paginate(f"/stocks/{symbol}/pressure", params):
             yield row
 
-    async def big_trades(self, symbol: str, *, date: Optional[str] = None, percentile: Optional[Literal["p80", "p90", "p95", "p99"]] = None, min_value: Optional[float] = None, side: Optional[Literal["all", "buy", "sell"]] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolBigTradesDataItem]]:
+    async def big_trades(self, symbol: str, *, date: Optional[str] = None, percentile: Optional[Literal["p80", "p90", "p95", "p99"]] = None, min_value: Optional[float] = None, side: Optional[Literal["all", "buy", "sell"]] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBigTradesData]:
         """GET /stocks/{symbol}/big-trades — Big Trade
 
-        **Kredit:** Sesi hari ini: 5 kredit per 1.000 trade yang belum dibayar (min 5). Sesi selesai: 1 kredit per halaman
+        **Kredit:** Sesi hari ini: 5 kredit per 1.000 trade yang belum dibayar akun ini untuk saham itu hari itu, minimal 5 per request; limit/filter tidak mengubah biaya. Sesi selesai: 1 kredit per halaman
         """
         params: Dict[str, Any] = {"date": date, "percentile": percentile, "min_value": min_value, "side": side, "from_time": from_time, "to_time": to_time, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/big-trades", params, if_none_match=if_none_match)
 
-    async def big_trades_iter(self, symbol: str, *, date: Optional[str] = None, percentile: Optional[Literal["p80", "p90", "p95", "p99"]] = None, min_value: Optional[float] = None, side: Optional[Literal["all", "buy", "sell"]] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[StocksSymbolBigTradesDataItem]:
-        """Iterate every row of :meth:`big_trades` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"date": date, "percentile": percentile, "min_value": min_value, "side": side, "from_time": from_time, "to_time": to_time, "limit": limit, "fields": fields}
-        async for row in self._t.paginate(f"/stocks/{symbol}/big-trades", params):
-            yield row
-
-    async def book_events(self, symbol: str, *, date: Optional[str] = None, percentile: Optional[Literal[80, 90, 95, 99]] = None, min_drop: Optional[Literal[30, 50, 70]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[Dict[str, Any]]:
+    async def book_events(self, symbol: str, *, date: Optional[str] = None, percentile: Optional[Literal[80, 90, 95, 99]] = None, min_drop: Optional[Literal[30, 50, 70]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBookEventsData]:
         """GET /stocks/{symbol}/book-events — Book events (wall ditarik, absorption)
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
@@ -1887,50 +2268,40 @@ class AsyncStocksAPI:
         params: Dict[str, Any] = {"date": date, "percentile": percentile, "min_drop": min_drop, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/book-events", params, if_none_match=if_none_match)
 
-    async def volume_profile(self, symbol: str, *, date: Optional[str] = None, mode: Optional[Literal["session", "previous", "composite"]] = None, days: Optional[Literal[5, 20, 60, 90]] = None, value_area: Optional[float] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, tick: Optional[float] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolVolumeProfileDataItem]]:
+    async def volume_profile(self, symbol: str, *, date: Optional[str] = None, value_area: Optional[float] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolVolumeProfileData]:
         """GET /stocks/{symbol}/volume-profile — Volume profile: POC, VAH, VAL, HVN, LVN
 
-        **Kredit:** Sesi hari ini: 5 kredit per 1.000 trade yang belum dibayar (min 5). Sesi selesai: 1 kredit per halaman
+        **Kredit:** Sesi hari ini: 5 kredit per 1.000 trade yang belum dibayar akun ini untuk saham itu hari itu, minimal 5 per request; limit/filter tidak mengubah biaya. Sesi selesai: 1 kredit per halaman
         """
-        params: Dict[str, Any] = {"date": date, "mode": mode, "days": days, "value_area": value_area, "from_time": from_time, "to_time": to_time, "tick": tick, "limit": limit, "cursor": cursor, "fields": fields}
+        params: Dict[str, Any] = {"date": date, "value_area": value_area, "from_time": from_time, "to_time": to_time, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/volume-profile", params, if_none_match=if_none_match)
-
-    async def volume_profile_iter(self, symbol: str, *, date: Optional[str] = None, mode: Optional[Literal["session", "previous", "composite"]] = None, days: Optional[Literal[5, 20, 60, 90]] = None, value_area: Optional[float] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, tick: Optional[float] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[StocksSymbolVolumeProfileDataItem]:
-        """Iterate every row of :meth:`volume_profile` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"date": date, "mode": mode, "days": days, "value_area": value_area, "from_time": from_time, "to_time": to_time, "tick": tick, "limit": limit, "fields": fields}
-        async for row in self._t.paginate(f"/stocks/{symbol}/volume-profile", params):
-            yield row
 
     async def auction(self, symbol: str, *, date: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolAuctionData]:
         """GET /stocks/{symbol}/auction — Auction Hub: match pre-opening, pre-closing
 
-        **Kredit:** Sesi hari ini: 5 kredit per 1.000 trade yang belum dibayar (min 5). Sesi selesai: 1 kredit per halaman
+        **Kredit:** Sesi hari ini: 5 kredit per 1.000 trade yang belum dibayar akun ini untuk saham itu hari itu, minimal 5 per request; limit/filter tidak mengubah biaya. Sesi selesai: 1 kredit per halaman
         """
         params: Dict[str, Any] = {"date": date, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/auction", params, if_none_match=if_none_match)
 
-    async def heatmap(self, symbol: str, *, date: Optional[str] = None, step: Optional[int] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, depth: Optional[int] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolHeatmapDataItem]]:
+    async def heatmap(self, symbol: str, *, date: Optional[str] = None, step: Optional[int] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, depth: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolHeatmapDataItem]]:
         """GET /stocks/{symbol}/heatmap — Heatmap order book per kolom waktu
 
-        **Kredit:** Sesi hari ini: 5 kredit per menit yang belum dibayar per saham. Sesi selesai: 1 kredit per halaman
+        Hanya sesi yang sudah selesai (isi `date`); semua kolom dikembalikan dalam satu respons. Heatmap sesi berjalan: WebSocket channel `heatmap`.
+
+        **Kredit:** Hanya sesi yang sudah selesai: 1 kredit per hit. Sesi berjalan (date kosong atau hari ini) ditolak 400 use_stream; pakai WebSocket channel heatmap
         """
-        params: Dict[str, Any] = {"date": date, "step": step, "from_time": from_time, "to_time": to_time, "depth": depth, "limit": limit, "cursor": cursor, "fields": fields}
+        params: Dict[str, Any] = {"date": date, "step": step, "from_time": from_time, "to_time": to_time, "depth": depth, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/heatmap", params, if_none_match=if_none_match)
 
-    async def heatmap_iter(self, symbol: str, *, date: Optional[str] = None, step: Optional[int] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, depth: Optional[int] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[StocksSymbolHeatmapDataItem]:
-        """Iterate every row of :meth:`heatmap` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"date": date, "step": step, "from_time": from_time, "to_time": to_time, "depth": depth, "limit": limit, "fields": fields}
-        async for row in self._t.paginate(f"/stocks/{symbol}/heatmap", params):
-            yield row
-
-    async def brokers_summary(self, symbol: str, *, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, from_: Optional[str] = None, to: Optional[str] = None, investor: Optional[Literal["all", "foreign", "domestic"]] = None, brokers: Optional[str] = None, side: Optional[Literal["both", "buy", "sell"]] = None, top: Optional[int] = None, group_by: Optional[Literal["broker", "date"]] = None, board: Optional[Literal["RG"]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBrokersSummaryData]:
+    async def brokers_summary(self, symbol: str, *, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, from_: Optional[str] = None, to: Optional[str] = None, investor: Optional[Literal["all", "foreign", "domestic"]] = None, brokers: Optional[str] = None, side: Optional[Literal["both", "buy", "sell"]] = None, top: Optional[int] = None, board: Optional[Literal["RG"]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBrokersSummaryData]:
         """GET /stocks/{symbol}/brokers/summary — Broker summary
 
         Hanya sesi yang sudah selesai (kode broker tidak dibuka saat sesi berjalan). Rentang maks 366 hari. Hanya papan reguler (RG), lihat `meta.board`.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"period": period, "from": from_, "to": to, "investor": investor, "brokers": brokers, "side": side, "top": top, "group_by": group_by, "board": board, "fields": fields}
+        params: Dict[str, Any] = {"period": period, "from": from_, "to": to, "investor": investor, "brokers": brokers, "side": side, "top": top, "board": board, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/brokers/summary", params, if_none_match=if_none_match)
 
     async def brokers_net_position(self, symbol: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, brokers: Optional[str] = None, group: Optional[Literal["all", "shark", "retail"]] = None, board: Optional[Literal["RG"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolBrokersNetPositionDataItem]]:
@@ -1992,20 +2363,20 @@ class AsyncRootAPI:
     def __init__(self, transport: AsyncTransport) -> None:
         self._t = transport
 
-    async def compare(self, *, symbols: str, days: Optional[Literal[22, 66, 132, 250]] = None, from_: Optional[str] = None, to: Optional[str] = None, metrics: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[CompareData]:
+    async def compare(self, *, symbols: str, days: Optional[Literal[22, 66, 132]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[CompareData]:
         """GET /compare — Bandingkan beberapa saham
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"symbols": symbols, "days": days, "from": from_, "to": to, "metrics": metrics, "fields": fields}
+        params: Dict[str, Any] = {"symbols": symbols, "days": days, "fields": fields}
         return await self._t.request("GET", "/compare", params, if_none_match=if_none_match)
 
-    async def batch(self, body: Dict[str, Any], *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[BatchData]:
+    async def batch(self, body: Dict[str, Any], *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[Dict[str, Any]]:
         """POST /batch — Banyak request dalam satu panggilan
 
         Biaya = jumlah biaya tiap item; batch sendiri gratis. Item hari ini untuk data Order Flow memakai aturan 5 kredit per 1.000 trade. Kredit ditahan sebesar perkiraan maksimal, item gagal 0 kredit, sisa dikembalikan. Batas item: prepaid 10, Dev 25, Pro 50, Business 100.
 
-        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        **Kredit:** Batch sendiri gratis; biaya = jumlah biaya tiap item (item gagal 0 kredit)
         """
         params: Dict[str, Any] = {}
         return await self._t.request("POST", "/batch", params, body=body, idempotency_key=idempotency_key, if_none_match=if_none_match)
@@ -2016,6 +2387,16 @@ class AsyncBrokersAPI:
 
     def __init__(self, transport: AsyncTransport) -> None:
         self._t = transport
+
+    async def foreign(self, *, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[Any]]:
+        """GET /brokers/foreign — Daftar kode broker asing yang dipakai perhitungan PTB
+
+        Kode broker yang PTB hitung sebagai asing pada broker summary, net position, dan foreign flow (urut A–Z). Untuk nama dan jenis semua broker gratis: `/reference/brokers?type=foreign`.
+
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        """
+        params: Dict[str, Any] = {"fields": fields}
+        return await self._t.request("GET", "/brokers/foreign", params, if_none_match=if_none_match)
 
     async def activity(self, code: str, *, from_: Optional[str] = None, to: Optional[str] = None, side: Optional[Literal["both", "buy", "sell"]] = None, sort: Optional[Literal["net", "buy", "sell", "value"]] = None, order: Optional[Literal["asc", "desc"]] = None, board: Optional[Literal["RG"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[BrokersCodeActivityDataItem]]:
         """GET /brokers/{code}/activity — Saham yang dibeli/dijual satu broker
@@ -2033,21 +2414,15 @@ class AsyncBrokersAPI:
         async for row in self._t.paginate(f"/brokers/{code}/activity", params):
             yield row
 
-    async def stalker(self, code: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, symbol: Optional[str] = None, use_net: Optional[bool] = None, board: Optional[Literal["RG"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[BrokersCodeStalkerDataItem]]:
+    async def stalker(self, code: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, symbol: Optional[str] = None, board: Optional[Literal["RG"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[BrokersCodeStalkerData]:
         """GET /brokers/{code}/stalker — Broker Stalker: jejak satu broker
 
         Hanya papan reguler (RG), lihat `meta.board`.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"from": from_, "to": to, "period": period, "symbol": symbol, "use_net": use_net, "board": board, "limit": limit, "cursor": cursor, "fields": fields}
+        params: Dict[str, Any] = {"from": from_, "to": to, "period": period, "symbol": symbol, "board": board, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", f"/brokers/{code}/stalker", params, if_none_match=if_none_match)
-
-    async def stalker_iter(self, code: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, symbol: Optional[str] = None, use_net: Optional[bool] = None, board: Optional[Literal["RG"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[BrokersCodeStalkerDataItem]:
-        """Iterate every row of :meth:`stalker` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"from": from_, "to": to, "period": period, "symbol": symbol, "use_net": use_net, "board": board, "limit": limit, "fields": fields}
-        async for row in self._t.paginate(f"/brokers/{code}/stalker", params):
-            yield row
 
     async def quadrant(self, code: str, *, period: Optional[Literal["1d", "5d", "1m", "3m", "6m"]] = None, top: Optional[int] = None, board: Optional[Literal["RG"]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[BrokersCodeQuadrantData]:
         """GET /brokers/{code}/quadrant — Broker Quadrant: posisi satu broker di banyak saham
@@ -2066,7 +2441,7 @@ class AsyncRadarAPI:
     def __init__(self, transport: AsyncTransport) -> None:
         self._t = transport
 
-    async def market(self, *, date: Optional[str] = None, tab: Optional[Literal["acc", "dist", "mom", "big"]] = None, min_ratio: Optional[float] = None, min_turnover: Optional[float] = None, min_change_pct: Optional[float] = None, limit: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[RadarMarketData]:
+    async def market(self, *, date: Optional[str] = None, tab: Optional[Literal["acc", "dist", "mom"]] = None, min_ratio: Optional[float] = None, min_turnover: Optional[float] = None, min_change_pct: Optional[float] = None, limit: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[RadarMarketDataItem]]:
         """GET /radar/market — Market Radar: akumulasi/distribusi agresif
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
@@ -2074,7 +2449,7 @@ class AsyncRadarAPI:
         params: Dict[str, Any] = {"date": date, "tab": tab, "min_ratio": min_ratio, "min_turnover": min_turnover, "min_change_pct": min_change_pct, "limit": limit, "fields": fields}
         return await self._t.request("GET", "/radar/market", params, if_none_match=if_none_match)
 
-    async def anomaly(self, *, date: Optional[str] = None, tab: Optional[Literal["updist", "downacc", "bigsell", "flat"]] = None, min_change_pct: Optional[float] = None, min_ratio: Optional[float] = None, min_turnover: Optional[float] = None, limit: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[RadarAnomalyData]:
+    async def anomaly(self, *, date: Optional[str] = None, tab: Optional[Literal["updist", "downacc", "flat"]] = None, min_change_pct: Optional[float] = None, min_ratio: Optional[float] = None, min_turnover: Optional[float] = None, limit: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[RadarAnomalyDataItem]]:
         """GET /radar/anomaly — Anomaly Radar: divergensi harga vs agresi
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
@@ -2082,7 +2457,7 @@ class AsyncRadarAPI:
         params: Dict[str, Any] = {"date": date, "tab": tab, "min_change_pct": min_change_pct, "min_ratio": min_ratio, "min_turnover": min_turnover, "limit": limit, "fields": fields}
         return await self._t.request("GET", "/radar/anomaly", params, if_none_match=if_none_match)
 
-    async def technical(self, *, symbols: str, date: Optional[str] = None, rsi_period: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[RadarTechnicalData]:
+    async def technical(self, *, symbols: str, date: Optional[str] = None, rsi_period: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[RadarTechnicalDataItem]]:
         """GET /radar/technical — Technical Radar untuk daftar saham
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
@@ -2097,7 +2472,7 @@ class AsyncRankingsAPI:
     def __init__(self, transport: AsyncTransport) -> None:
         self._t = transport
 
-    async def trade_flow(self, *, date: Optional[str] = None, by: Optional[Literal["ratio", "net", "turnover", "big_net"]] = None, order: Optional[Literal["asc", "desc"]] = None, min_turnover: Optional[float] = None, limit: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[RankingsTradeFlowData]:
+    async def trade_flow(self, *, date: Optional[str] = None, by: Optional[Literal["ratio", "net", "turnover"]] = None, order: Optional[Literal["asc", "desc"]] = None, min_turnover: Optional[float] = None, limit: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[RankingsTradeFlowDataItem]]:
         """GET /rankings/trade-flow — Trade Flow Rankings
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
@@ -2134,12 +2509,12 @@ class AsyncPicksAPI:
         async for row in self._t.paginate("/picks/history", params):
             yield row
 
-    async def stats(self, *, days: Optional[int] = None, month: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[PicksStatsData]:
+    async def stats(self, *, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[PicksStatsData]:
         """GET /picks/stats — Statistik picks
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"days": days, "month": month, "fields": fields}
+        params: Dict[str, Any] = {"fields": fields}
         return await self._t.request("GET", "/picks/stats", params, if_none_match=if_none_match)
 
 
@@ -2180,4 +2555,4 @@ class _AsyncEndpoints:
 
 
 #: Every REST operation -> SDK method (``namespace.method``)
-OPERATIONS: Dict[str, str] = {"GET /account": "account.get", "GET /account/balance": "account.balance", "GET /account/usage": "account.usage", "POST /quota/estimate": "quota.estimate", "GET /me/watchlist": "me.watchlist", "GET /reference/stocks": "reference.stocks", "GET /reference/brokers": "reference.brokers", "GET /reference/indices": "reference.indices", "GET /reference/sectors": "reference.sectors", "GET /reference/calendar": "reference.calendar", "GET /market/eod": "market.eod", "GET /market/most-active": "market.most_active", "GET /market/movers": "market.movers", "GET /market/bubbles": "market.bubbles", "GET /market/net-flow": "market.net_flow", "GET /market/foreign-flow": "market.foreign_flow", "GET /market/foreign-flow/stocks": "market.foreign_flow_stocks", "GET /market/flow": "market.flow", "GET /market/action": "market.action", "GET /market/premarket-auction": "market.premarket_auction", "GET /market/scripless": "market.scripless", "GET /market/scripless/top": "market.scripless_top", "GET /indices": "indices.list", "GET /indices/{code}": "indices.get", "GET /indices/activity": "indices.activity", "GET /indices/ihsg/flow": "indices.ihsg_flow", "GET /indices/ihsg/contributors": "indices.ihsg_contributors", "GET /indices/ihsg/sectors": "indices.ihsg_sectors", "GET /indices/ihsg/sectors/rotation": "indices.ihsg_sectors_rotation", "GET /indices/ihsg/clusters": "indices.ihsg_clusters", "GET /indices/ptb": "indices.ptb", "GET /indices/ptb/history": "indices.ptb_history", "GET /stocks/{symbol}/profile": "stocks.profile", "GET /stocks/{symbol}/quote": "stocks.quote", "GET /stocks/{symbol}/ohlcv": "stocks.ohlcv", "GET /stocks/{symbol}/corporate-actions": "stocks.corporate_actions", "GET /stocks/{symbol}/foreign-flow": "stocks.foreign_flow", "GET /stocks/{symbol}/scripless": "stocks.scripless", "GET /stocks/{symbol}/technical": "stocks.technical", "GET /stocks/{symbol}/performance": "stocks.performance", "GET /compare": "compare", "GET /stocks/{symbol}/orderbook": "stocks.orderbook", "GET /stocks/{symbol}/orderflow": "stocks.orderflow", "GET /stocks/{symbol}/trades": "stocks.trades", "GET /stocks/{symbol}/trades/summary": "stocks.trades_summary", "GET /stocks/{symbol}/flow-summary": "stocks.flow_summary", "GET /stocks/{symbol}/pressure": "stocks.pressure", "GET /stocks/{symbol}/big-trades": "stocks.big_trades", "GET /stocks/{symbol}/book-events": "stocks.book_events", "GET /stocks/{symbol}/volume-profile": "stocks.volume_profile", "GET /stocks/{symbol}/auction": "stocks.auction", "GET /stocks/{symbol}/heatmap": "stocks.heatmap", "GET /stocks/{symbol}/brokers/summary": "stocks.brokers_summary", "GET /stocks/{symbol}/brokers/net-position": "stocks.brokers_net_position", "GET /stocks/{symbol}/brokers/flow": "stocks.brokers_flow", "GET /stocks/{symbol}/brokers/inventory": "stocks.brokers_inventory", "GET /stocks/{symbol}/brokers/quadrant": "stocks.brokers_quadrant", "GET /brokers/{code}/activity": "brokers.activity", "GET /brokers/{code}/stalker": "brokers.stalker", "GET /brokers/{code}/quadrant": "brokers.quadrant", "GET /radar/market": "radar.market", "GET /radar/anomaly": "radar.anomaly", "GET /rankings/trade-flow": "rankings.trade_flow", "GET /radar/technical": "radar.technical", "GET /picks/today": "picks.today", "GET /picks/history": "picks.history", "GET /picks/stats": "picks.stats", "POST /batch": "batch"}
+OPERATIONS: Dict[str, str] = {"GET /account": "account.get", "GET /account/balance": "account.balance", "GET /account/usage": "account.usage", "POST /quota/estimate": "quota.estimate", "GET /me/watchlist": "me.watchlist", "GET /reference/stocks": "reference.stocks", "GET /reference/brokers": "reference.brokers", "GET /reference/indices": "reference.indices", "GET /reference/sectors": "reference.sectors", "GET /reference/calendar": "reference.calendar", "GET /market/eod": "market.eod", "GET /market/most-active": "market.most_active", "GET /market/movers": "market.movers", "GET /market/bubbles": "market.bubbles", "GET /market/net-flow": "market.net_flow", "GET /market/foreign-flow": "market.foreign_flow", "GET /market/foreign-flow/stocks": "market.foreign_flow_stocks", "GET /market/flow": "market.flow", "GET /market/action": "market.action", "GET /market/premarket-auction": "market.premarket_auction", "GET /market/scripless": "market.scripless", "GET /market/scripless/top": "market.scripless_top", "GET /indices": "indices.list", "GET /indices/{code}": "indices.get", "GET /indices/activity": "indices.activity", "GET /indices/ihsg/flow": "indices.ihsg_flow", "GET /indices/ihsg/contributors": "indices.ihsg_contributors", "GET /indices/ihsg/sectors": "indices.ihsg_sectors", "GET /indices/ihsg/sectors/rotation": "indices.ihsg_sectors_rotation", "GET /indices/ihsg/clusters": "indices.ihsg_clusters", "GET /indices/ptb": "indices.ptb", "GET /indices/ptb/history": "indices.ptb_history", "GET /stocks/{symbol}/profile": "stocks.profile", "GET /stocks/{symbol}/quote": "stocks.quote", "GET /stocks/{symbol}/ohlcv": "stocks.ohlcv", "GET /stocks/{symbol}/corporate-actions": "stocks.corporate_actions", "GET /stocks/{symbol}/foreign-flow": "stocks.foreign_flow", "GET /stocks/{symbol}/scripless": "stocks.scripless", "GET /stocks/{symbol}/technical": "stocks.technical", "GET /stocks/{symbol}/performance": "stocks.performance", "GET /compare": "compare", "GET /stocks/{symbol}/orderbook": "stocks.orderbook", "GET /stocks/{symbol}/orderflow": "stocks.orderflow", "GET /stocks/{symbol}/trades": "stocks.trades", "GET /stocks/{symbol}/trades/summary": "stocks.trades_summary", "GET /stocks/{symbol}/flow-summary": "stocks.flow_summary", "GET /stocks/{symbol}/pressure": "stocks.pressure", "GET /stocks/{symbol}/big-trades": "stocks.big_trades", "GET /stocks/{symbol}/book-events": "stocks.book_events", "GET /stocks/{symbol}/volume-profile": "stocks.volume_profile", "GET /stocks/{symbol}/auction": "stocks.auction", "GET /stocks/{symbol}/heatmap": "stocks.heatmap", "GET /stocks/{symbol}/brokers/summary": "stocks.brokers_summary", "GET /stocks/{symbol}/brokers/net-position": "stocks.brokers_net_position", "GET /stocks/{symbol}/brokers/flow": "stocks.brokers_flow", "GET /stocks/{symbol}/brokers/inventory": "stocks.brokers_inventory", "GET /stocks/{symbol}/brokers/quadrant": "stocks.brokers_quadrant", "GET /brokers/foreign": "brokers.foreign", "GET /brokers/{code}/activity": "brokers.activity", "GET /brokers/{code}/stalker": "brokers.stalker", "GET /brokers/{code}/quadrant": "brokers.quadrant", "GET /radar/market": "radar.market", "GET /radar/anomaly": "radar.anomaly", "GET /rankings/trade-flow": "rankings.trade_flow", "GET /radar/technical": "radar.technical", "GET /picks/today": "picks.today", "GET /picks/history": "picks.history", "GET /picks/stats": "picks.stats", "POST /batch": "batch"}

@@ -96,3 +96,27 @@ async def test_ping_when_idle(server):
     task.cancel()
     await s.close()
     assert any(m == {"op": "ping"} for _, m in fs.ops)
+
+
+async def test_reconnect_resumes_only_trades(server):
+    """The server answers invalid_resume for non-trades channels: only trades may be resumed."""
+    fs, url = server
+    s = Stream("ptbk_test_dummy", url=url, backoff_base=0.01)
+    await s.subscribe("orderflow", ["TLKM"])
+    got = []
+    async for msg in s:
+        got.append(msg)
+        if len([m for m in got if m["type"] == "event"]) >= 4:
+            break
+    await s.close()
+    assert fs.conns == 2
+    assert s.last_seq.get(("orderflow", "TLKM")) is not None
+    assert not any(m["op"] == "resume" for _c, m in fs.ops)
+    second = [m for c, m in fs.ops if c == 2]
+    assert second[0] == {"op": "subscribe", "channel": "orderflow", "symbols": ["TLKM"]}
+
+
+async def test_explicit_resume_rejects_other_channels():
+    s = Stream("ptbk_test_dummy", url="ws://127.0.0.1:9")
+    with pytest.raises(ValueError):
+        await s.resume("orderflow", "TLKM", 5)

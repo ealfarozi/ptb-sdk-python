@@ -186,7 +186,7 @@ def test_network_error_retried_then_raised(monkeypatch):
 
 def test_every_operation_has_a_method():
     c = make(lambda r: ok({}))
-    assert len(ptb_sdk.OPERATIONS) == 68
+    assert len(ptb_sdk.OPERATIONS) == 69
     assert callable(c.compare) and callable(c.batch) and callable(c.indices.list)
 
 
@@ -201,3 +201,11 @@ async def test_async_client_and_paging():
     assert (await c.account.get()).billing.credits_charged == 1
     assert [x async for x in c.picks.history_iter()] == [1, 2]
     await c.aclose()
+
+
+def test_batch_body_without_data_envelope():
+    body = {"status": "ok", "results": [{"id": "a", "status": 200}], "billing": {"credits_charged": 1, "balance_after": 9}}
+    c = make(lambda r: httpx.Response(200, json=body))
+    r = c.batch({"items": [{"id": "a", "path": "/stocks/BBCA/quote"}]})
+    assert r.data == {"status": "ok", "results": [{"id": "a", "status": 200}]}
+    assert r.billing.charged == 1
