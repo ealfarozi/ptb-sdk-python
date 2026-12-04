@@ -73,9 +73,12 @@ class RateLimitedError(APIError):
 
 
 class DataPreparingError(APIError):
-    """HTTP 202: data is being prepared; retried automatically until ``max_retries``."""
+    """HTTP 503 ``preparing``: data is being prepared; retried automatically until ``max_retries``.
 
-    code = "data_preparing"
+    Older servers answered HTTP 202 ``data_preparing``; both are mapped here.
+    """
+
+    code = "preparing"
 
 
 class ServerError(APIError):
@@ -89,7 +92,8 @@ ERROR_CODES: Dict[str, Type[APIError]] = {
     "insufficient_credits": InsufficientCreditsError,
     "symbol_not_found": SymbolNotFoundError,
     "rate_limited": RateLimitedError,
-    "data_preparing": DataPreparingError,
+    "preparing": DataPreparingError,
+    "data_preparing": DataPreparingError,  # legacy (HTTP 202)
 }
 
 _BY_STATUS: Dict[int, Type[APIError]] = {

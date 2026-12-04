@@ -100,6 +100,33 @@ def test_data_preparing_202_retried(monkeypatch):
     assert make(h).stocks.brokers_inventory("BBCA").data == [{"broker": "YP"}]
 
 
+def test_preparing_503_retried(monkeypatch):
+    monkeypatch.setattr("ptb_sdk._client.time.sleep", lambda s: None)
+    calls = {"n": 0}
+
+    def h(req):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return httpx.Response(503, json={"error": {"code": "preparing", "message": "wait"}}, headers={"Retry-After": "1"})
+        return ok([{"broker": "YP"}])
+
+    assert make(h).stocks.brokers_inventory("BBCA").data == [{"broker": "YP"}]
+    assert calls["n"] == 2
+
+
+def test_preparing_503_exhausted_is_data_preparing(monkeypatch):
+    monkeypatch.setattr("ptb_sdk._client.time.sleep", lambda s: None)
+    calls = {"n": 0}
+
+    def h(req):
+        calls["n"] += 1
+        return httpx.Response(503, json={"error": {"code": "preparing", "message": "wait"}})
+
+    with pytest.raises(ptb_sdk.DataPreparingError) as e:
+        make(h, max_retries=1).stocks.brokers_inventory("BBCA")
+    assert calls["n"] == 2 and e.value.status == 503 and e.value.code == "preparing"
+
+
 @pytest.mark.parametrize(
     "status,code,cls",
     [
