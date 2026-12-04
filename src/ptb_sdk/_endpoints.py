@@ -37,7 +37,7 @@ class AccountBalanceData(TypedDict, total=False):
 
 class AccountUsageDataItem(TypedDict, total=False):
     at: str  # Waktu request, ISO 8601 WIB
-    cache_hit: bool  # true bila halaman sama diambil ulang dalam 60 detik (tidak ditagih)
+    cache_hit: bool  # Disediakan untuk cache di masa depan; saat ini selalu false
     channel: str  # Jalur request: rest (HTTP) atau ws (koneksi WebSocket /v1/stream)
     credits: int  # Kredit yang dipotong request ini
     duration_ms: float  # Durasi (ms)

@@ -169,12 +169,23 @@ def test_idempotency_key_stable_across_retries(monkeypatch):
     assert keys[-1] == "mine"
 
 
-def test_get_has_no_idempotency_key():
+def test_get_idempotency_key_stable_across_retries(monkeypatch):
+    monkeypatch.setattr("ptb_sdk._client.time.sleep", lambda s: None)
+    keys = []
+
     def h(req):
-        assert "idempotency-key" not in req.headers
+        keys.append(req.headers.get("idempotency-key"))
+        if len(keys) == 1:
+            return httpx.Response(503, json={})
         return ok({})
 
-    make(h).account.get()
+    c = make(h)
+    c.account.get()
+    assert len(keys) == 2 and keys[0] and keys[0] == keys[1]
+    c.account.get()
+    assert keys[2] and keys[2] != keys[0]  # new logical call, new key
+    c._transport.request("GET", "/account", idempotency_key="mine")
+    assert keys[-1] == "mine"
 
 
 def test_304_not_modified():

@@ -82,8 +82,8 @@ class _Base:
             "Accept": "application/json",
             "User-Agent": self.user_agent,
         }
-        if method == "POST":
-            h["Idempotency-Key"] = idempotency_key or str(uuid.uuid4())
+        # One key per logical call (GET included), reused on every retry of that call.
+        h["Idempotency-Key"] = idempotency_key or str(uuid.uuid4())
         if if_none_match:
             h["If-None-Match"] = if_none_match
         return h
