@@ -1489,7 +1489,7 @@ class StocksAPI:
     def book_events(self, symbol: str, *, date: Optional[str] = None, percentile: Optional[Literal[80, 90, 95, 99]] = None, min_drop: Optional[Literal[30, 50, 70]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBookEventsData]:
         """GET /stocks/{symbol}/book-events — Book events (wall ditarik, absorption)
 
-        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        **Kredit:** Sesi hari ini: aturan Order Flow, 5 kredit per 1.000 trade yang belum dibayar akun ini untuk saham itu hari itu (min 5). Sesi selesai: 1 kredit per halaman
         """
         params: Dict[str, Any] = {"date": date, "percentile": percentile, "min_drop": min_drop, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/book-events", params, if_none_match=if_none_match)
@@ -1515,7 +1515,7 @@ class StocksAPI:
 
         Hanya sesi yang sudah selesai (isi `date`); maks 1.000 kolom per halaman, lanjutkan dengan `cursor`. Heatmap sesi berjalan: WebSocket channel `heatmap`.
 
-        **Kredit:** Hanya sesi yang sudah selesai: 1 kredit per halaman (maks 1.000 kolom). Sesi berjalan (date kosong atau hari ini) ditolak 400 use_stream; pakai WebSocket channel heatmap
+        **Kredit:** Hanya sesi yang sudah selesai: 1 kredit per halaman (maks 1.000 kolom, lanjut dengan cursor). Sesi berjalan (date kosong atau hari ini) ditolak 400 use_stream; pakai WebSocket channel heatmap
         """
         params: Dict[str, Any] = {"date": date, "step": step, "from_time": from_time, "to_time": to_time, "depth": depth, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/heatmap", params, if_none_match=if_none_match)
@@ -1718,7 +1718,7 @@ class PicksAPI:
     def today(self, *, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[PicksTodayData]:
         """GET /picks/today — Picks hari ini
 
-        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        **Kredit:** Gratis untuk member Prime aktif; akun lain 1 kredit per hit (daftar: per halaman)
         """
         params: Dict[str, Any] = {"fields": fields}
         return self._t.request("GET", "/picks/today", params, if_none_match=if_none_match)
@@ -1726,7 +1726,7 @@ class PicksAPI:
     def history(self, *, from_: Optional[str] = None, to: Optional[str] = None, result: Optional[Literal["all", "win", "loss", "draw", "open"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[PicksHistoryDataItem]]:
         """GET /picks/history — Riwayat picks
 
-        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        **Kredit:** Gratis untuk member Prime aktif; akun lain 1 kredit per hit (daftar: per halaman)
         """
         params: Dict[str, Any] = {"from": from_, "to": to, "result": result, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", "/picks/history", params, if_none_match=if_none_match)
@@ -1739,7 +1739,7 @@ class PicksAPI:
     def stats(self, *, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[PicksStatsData]:
         """GET /picks/stats — Statistik picks
 
-        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        **Kredit:** Gratis untuk member Prime aktif; akun lain 1 kredit per hit (daftar: per halaman)
         """
         params: Dict[str, Any] = {"fields": fields}
         return self._t.request("GET", "/picks/stats", params, if_none_match=if_none_match)
@@ -2268,7 +2268,7 @@ class AsyncStocksAPI:
     async def book_events(self, symbol: str, *, date: Optional[str] = None, percentile: Optional[Literal[80, 90, 95, 99]] = None, min_drop: Optional[Literal[30, 50, 70]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBookEventsData]:
         """GET /stocks/{symbol}/book-events — Book events (wall ditarik, absorption)
 
-        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        **Kredit:** Sesi hari ini: aturan Order Flow, 5 kredit per 1.000 trade yang belum dibayar akun ini untuk saham itu hari itu (min 5). Sesi selesai: 1 kredit per halaman
         """
         params: Dict[str, Any] = {"date": date, "percentile": percentile, "min_drop": min_drop, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/book-events", params, if_none_match=if_none_match)
@@ -2294,7 +2294,7 @@ class AsyncStocksAPI:
 
         Hanya sesi yang sudah selesai (isi `date`); maks 1.000 kolom per halaman, lanjutkan dengan `cursor`. Heatmap sesi berjalan: WebSocket channel `heatmap`.
 
-        **Kredit:** Hanya sesi yang sudah selesai: 1 kredit per halaman (maks 1.000 kolom). Sesi berjalan (date kosong atau hari ini) ditolak 400 use_stream; pakai WebSocket channel heatmap
+        **Kredit:** Hanya sesi yang sudah selesai: 1 kredit per halaman (maks 1.000 kolom, lanjut dengan cursor). Sesi berjalan (date kosong atau hari ini) ditolak 400 use_stream; pakai WebSocket channel heatmap
         """
         params: Dict[str, Any] = {"date": date, "step": step, "from_time": from_time, "to_time": to_time, "depth": depth, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/heatmap", params, if_none_match=if_none_match)
@@ -2501,7 +2501,7 @@ class AsyncPicksAPI:
     async def today(self, *, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[PicksTodayData]:
         """GET /picks/today — Picks hari ini
 
-        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        **Kredit:** Gratis untuk member Prime aktif; akun lain 1 kredit per hit (daftar: per halaman)
         """
         params: Dict[str, Any] = {"fields": fields}
         return await self._t.request("GET", "/picks/today", params, if_none_match=if_none_match)
@@ -2509,7 +2509,7 @@ class AsyncPicksAPI:
     async def history(self, *, from_: Optional[str] = None, to: Optional[str] = None, result: Optional[Literal["all", "win", "loss", "draw", "open"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[PicksHistoryDataItem]]:
         """GET /picks/history — Riwayat picks
 
-        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        **Kredit:** Gratis untuk member Prime aktif; akun lain 1 kredit per hit (daftar: per halaman)
         """
         params: Dict[str, Any] = {"from": from_, "to": to, "result": result, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", "/picks/history", params, if_none_match=if_none_match)
@@ -2523,7 +2523,7 @@ class AsyncPicksAPI:
     async def stats(self, *, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[PicksStatsData]:
         """GET /picks/stats — Statistik picks
 
-        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        **Kredit:** Gratis untuk member Prime aktif; akun lain 1 kredit per hit (daftar: per halaman)
         """
         params: Dict[str, Any] = {"fields": fields}
         return await self._t.request("GET", "/picks/stats", params, if_none_match=if_none_match)
