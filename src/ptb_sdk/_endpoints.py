@@ -40,7 +40,7 @@ class AccountUsageDataItem(TypedDict, total=False):
     cache_hit: bool  # true bila halaman sama diambil ulang dalam 60 detik (tidak ditagih)
     channel: str  # Jalur request: rest (HTTP) atau ws (koneksi WebSocket /v1/stream)
     credits: int  # Kredit yang dipotong request ini
-    duration_ms: int  # Durasi (ms)
+    duration_ms: float  # Durasi (ms)
     key_id: str  # Key yang dipakai
     path: str  # Endpoint/channel
     request_id: str  # ID request
@@ -1036,14 +1036,14 @@ class MeAPI:
     def __init__(self, transport: SyncTransport) -> None:
         self._t = transport
 
-    def watchlist(self, *, if_none_match: Optional[str] = None) -> Response[MeWatchlistData]:
+    def watchlist(self, *, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MeWatchlistData]:
         """GET /me/watchlist — Watchlist pribadi pemilik key
 
         Hanya watchlist milik pemilik key. Tidak ada cara membaca watchlist akun lain.
 
-        **Kredit:** 0 kredit (tetap kena rate limit)
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {}
+        params: Dict[str, Any] = {"fields": fields}
         return self._t.request("GET", "/me/watchlist", params, if_none_match=if_none_match)
 
 
@@ -1053,49 +1053,49 @@ class ReferenceAPI:
     def __init__(self, transport: SyncTransport) -> None:
         self._t = transport
 
-    def stocks(self, *, search: Optional[str] = None, sector: Optional[str] = None, sub_sector: Optional[str] = None, sort: Optional[Literal["code_asc", "change_pct_desc", "change_pct_asc", "value_desc", "volume_desc"]] = None, limit: Optional[int] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[ReferenceStocksDataItem]]:
+    def stocks(self, *, search: Optional[str] = None, sector: Optional[str] = None, sub_sector: Optional[str] = None, sort: Optional[Literal["code_asc", "change_pct_desc", "change_pct_asc", "value_desc", "volume_desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[ReferenceStocksDataItem]]:
         """GET /reference/stocks — Daftar saham
 
-        **Kredit:** 0 kredit (tetap kena rate limit)
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"search": search, "sector": sector, "sub_sector": sub_sector, "sort": sort, "limit": limit, "cursor": cursor}
+        params: Dict[str, Any] = {"search": search, "sector": sector, "sub_sector": sub_sector, "sort": sort, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", "/reference/stocks", params, if_none_match=if_none_match)
 
-    def stocks_iter(self, *, search: Optional[str] = None, sector: Optional[str] = None, sub_sector: Optional[str] = None, sort: Optional[Literal["code_asc", "change_pct_desc", "change_pct_asc", "value_desc", "volume_desc"]] = None, limit: Optional[int] = None) -> Iterator[ReferenceStocksDataItem]:
+    def stocks_iter(self, *, search: Optional[str] = None, sector: Optional[str] = None, sub_sector: Optional[str] = None, sort: Optional[Literal["code_asc", "change_pct_desc", "change_pct_asc", "value_desc", "volume_desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[ReferenceStocksDataItem]:
         """Iterate every row of :meth:`stocks` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"search": search, "sector": sector, "sub_sector": sub_sector, "sort": sort, "limit": limit}
+        params: Dict[str, Any] = {"search": search, "sector": sector, "sub_sector": sub_sector, "sort": sort, "limit": limit, "fields": fields}
         yield from self._t.paginate("/reference/stocks", params)
 
-    def brokers(self, *, type: Optional[Literal["all", "foreign", "local"]] = None, if_none_match: Optional[str] = None) -> Response[List[ReferenceBrokersDataItem]]:
+    def brokers(self, *, type: Optional[Literal["all", "foreign", "local"]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[ReferenceBrokersDataItem]]:
         """GET /reference/brokers — Daftar broker
 
-        **Kredit:** 0 kredit (tetap kena rate limit)
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"type": type}
+        params: Dict[str, Any] = {"type": type, "fields": fields}
         return self._t.request("GET", "/reference/brokers", params, if_none_match=if_none_match)
 
-    def indices(self, *, if_none_match: Optional[str] = None) -> Response[List[ReferenceIndicesDataItem]]:
+    def indices(self, *, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[ReferenceIndicesDataItem]]:
         """GET /reference/indices — Daftar indeks
 
-        **Kredit:** 0 kredit (tetap kena rate limit)
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {}
+        params: Dict[str, Any] = {"fields": fields}
         return self._t.request("GET", "/reference/indices", params, if_none_match=if_none_match)
 
-    def sectors(self, *, if_none_match: Optional[str] = None) -> Response[List[ReferenceSectorsDataItem]]:
+    def sectors(self, *, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[ReferenceSectorsDataItem]]:
         """GET /reference/sectors — Daftar sektor & sub-sektor
 
-        **Kredit:** 0 kredit (tetap kena rate limit)
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {}
+        params: Dict[str, Any] = {"fields": fields}
         return self._t.request("GET", "/reference/sectors", params, if_none_match=if_none_match)
 
-    def calendar(self, *, from_: Optional[str] = None, to: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[ReferenceCalendarDataItem]]:
+    def calendar(self, *, from_: Optional[str] = None, to: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[ReferenceCalendarDataItem]]:
         """GET /reference/calendar — Kalender hari bursa
 
-        **Kredit:** 0 kredit (tetap kena rate limit)
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"from": from_, "to": to}
+        params: Dict[str, Any] = {"from": from_, "to": to, "fields": fields}
         return self._t.request("GET", "/reference/calendar", params, if_none_match=if_none_match)
 
 
@@ -1486,12 +1486,12 @@ class StocksAPI:
         params: Dict[str, Any] = {"date": date, "percentile": percentile, "min_value": min_value, "side": side, "from_time": from_time, "to_time": to_time, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/big-trades", params, if_none_match=if_none_match)
 
-    def book_events(self, symbol: str, *, date: Optional[str] = None, percentile: Optional[Literal[80, 90, 95, 99]] = None, min_drop: Optional[Literal[30, 50, 70]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBookEventsData]:
+    def book_events(self, symbol: str, *, date: Optional[str] = None, percentile: Optional[Literal[80, 90, 95, 99]] = None, min_drop: Optional[Literal[30, 50, 70]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBookEventsData]:
         """GET /stocks/{symbol}/book-events — Book events (wall ditarik, absorption)
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"date": date, "percentile": percentile, "min_drop": min_drop, "fields": fields}
+        params: Dict[str, Any] = {"date": date, "percentile": percentile, "min_drop": min_drop, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/book-events", params, if_none_match=if_none_match)
 
     def volume_profile(self, symbol: str, *, date: Optional[str] = None, value_area: Optional[float] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolVolumeProfileData]:
@@ -1510,15 +1510,20 @@ class StocksAPI:
         params: Dict[str, Any] = {"date": date, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/auction", params, if_none_match=if_none_match)
 
-    def heatmap(self, symbol: str, *, date: Optional[str] = None, step: Optional[int] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, depth: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolHeatmapDataItem]]:
+    def heatmap(self, symbol: str, *, date: Optional[str] = None, step: Optional[int] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, depth: Optional[int] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolHeatmapDataItem]]:
         """GET /stocks/{symbol}/heatmap — Heatmap order book per kolom waktu
 
-        Hanya sesi yang sudah selesai (isi `date`); semua kolom dikembalikan dalam satu respons. Heatmap sesi berjalan: WebSocket channel `heatmap`.
+        Hanya sesi yang sudah selesai (isi `date`); maks 1.000 kolom per halaman, lanjutkan dengan `cursor`. Heatmap sesi berjalan: WebSocket channel `heatmap`.
 
-        **Kredit:** Hanya sesi yang sudah selesai: 1 kredit per hit. Sesi berjalan (date kosong atau hari ini) ditolak 400 use_stream; pakai WebSocket channel heatmap
+        **Kredit:** Hanya sesi yang sudah selesai: 1 kredit per halaman (maks 1.000 kolom). Sesi berjalan (date kosong atau hari ini) ditolak 400 use_stream; pakai WebSocket channel heatmap
         """
-        params: Dict[str, Any] = {"date": date, "step": step, "from_time": from_time, "to_time": to_time, "depth": depth, "fields": fields}
+        params: Dict[str, Any] = {"date": date, "step": step, "from_time": from_time, "to_time": to_time, "depth": depth, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/heatmap", params, if_none_match=if_none_match)
+
+    def heatmap_iter(self, symbol: str, *, date: Optional[str] = None, step: Optional[int] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, depth: Optional[int] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[StocksSymbolHeatmapDataItem]:
+        """Iterate every row of :meth:`heatmap` across all pages (1 Kredit per page)."""
+        params: Dict[str, Any] = {"date": date, "step": step, "from_time": from_time, "to_time": to_time, "depth": depth, "limit": limit, "fields": fields}
+        yield from self._t.paginate(f"/stocks/{symbol}/heatmap", params)
 
     def brokers_summary(self, symbol: str, *, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, from_: Optional[str] = None, to: Optional[str] = None, investor: Optional[Literal["all", "foreign", "domestic"]] = None, brokers: Optional[str] = None, side: Optional[Literal["both", "buy", "sell"]] = None, top: Optional[int] = None, board: Optional[Literal["RG"]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBrokersSummaryData]:
         """GET /stocks/{symbol}/brokers/summary — Broker summary
@@ -1615,7 +1620,7 @@ class BrokersAPI:
     def foreign(self, *, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[Any]]:
         """GET /brokers/foreign — Daftar kode broker asing yang dipakai perhitungan PTB
 
-        Kode broker yang PTB hitung sebagai asing pada broker summary, net position, dan foreign flow (urut A–Z). Untuk nama dan jenis semua broker gratis: `/reference/brokers?type=foreign`.
+        Kode broker yang PTB hitung sebagai asing pada broker summary, net position, dan foreign flow (urut A–Z). Untuk nama dan jenis semua broker: `/reference/brokers?type=foreign`.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
@@ -1798,14 +1803,14 @@ class AsyncMeAPI:
     def __init__(self, transport: AsyncTransport) -> None:
         self._t = transport
 
-    async def watchlist(self, *, if_none_match: Optional[str] = None) -> Response[MeWatchlistData]:
+    async def watchlist(self, *, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MeWatchlistData]:
         """GET /me/watchlist — Watchlist pribadi pemilik key
 
         Hanya watchlist milik pemilik key. Tidak ada cara membaca watchlist akun lain.
 
-        **Kredit:** 0 kredit (tetap kena rate limit)
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {}
+        params: Dict[str, Any] = {"fields": fields}
         return await self._t.request("GET", "/me/watchlist", params, if_none_match=if_none_match)
 
 
@@ -1815,50 +1820,50 @@ class AsyncReferenceAPI:
     def __init__(self, transport: AsyncTransport) -> None:
         self._t = transport
 
-    async def stocks(self, *, search: Optional[str] = None, sector: Optional[str] = None, sub_sector: Optional[str] = None, sort: Optional[Literal["code_asc", "change_pct_desc", "change_pct_asc", "value_desc", "volume_desc"]] = None, limit: Optional[int] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[ReferenceStocksDataItem]]:
+    async def stocks(self, *, search: Optional[str] = None, sector: Optional[str] = None, sub_sector: Optional[str] = None, sort: Optional[Literal["code_asc", "change_pct_desc", "change_pct_asc", "value_desc", "volume_desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[ReferenceStocksDataItem]]:
         """GET /reference/stocks — Daftar saham
 
-        **Kredit:** 0 kredit (tetap kena rate limit)
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"search": search, "sector": sector, "sub_sector": sub_sector, "sort": sort, "limit": limit, "cursor": cursor}
+        params: Dict[str, Any] = {"search": search, "sector": sector, "sub_sector": sub_sector, "sort": sort, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", "/reference/stocks", params, if_none_match=if_none_match)
 
-    async def stocks_iter(self, *, search: Optional[str] = None, sector: Optional[str] = None, sub_sector: Optional[str] = None, sort: Optional[Literal["code_asc", "change_pct_desc", "change_pct_asc", "value_desc", "volume_desc"]] = None, limit: Optional[int] = None) -> AsyncIterator[ReferenceStocksDataItem]:
+    async def stocks_iter(self, *, search: Optional[str] = None, sector: Optional[str] = None, sub_sector: Optional[str] = None, sort: Optional[Literal["code_asc", "change_pct_desc", "change_pct_asc", "value_desc", "volume_desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[ReferenceStocksDataItem]:
         """Iterate every row of :meth:`stocks` across all pages (1 Kredit per page)."""
-        params: Dict[str, Any] = {"search": search, "sector": sector, "sub_sector": sub_sector, "sort": sort, "limit": limit}
+        params: Dict[str, Any] = {"search": search, "sector": sector, "sub_sector": sub_sector, "sort": sort, "limit": limit, "fields": fields}
         async for row in self._t.paginate("/reference/stocks", params):
             yield row
 
-    async def brokers(self, *, type: Optional[Literal["all", "foreign", "local"]] = None, if_none_match: Optional[str] = None) -> Response[List[ReferenceBrokersDataItem]]:
+    async def brokers(self, *, type: Optional[Literal["all", "foreign", "local"]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[ReferenceBrokersDataItem]]:
         """GET /reference/brokers — Daftar broker
 
-        **Kredit:** 0 kredit (tetap kena rate limit)
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"type": type}
+        params: Dict[str, Any] = {"type": type, "fields": fields}
         return await self._t.request("GET", "/reference/brokers", params, if_none_match=if_none_match)
 
-    async def indices(self, *, if_none_match: Optional[str] = None) -> Response[List[ReferenceIndicesDataItem]]:
+    async def indices(self, *, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[ReferenceIndicesDataItem]]:
         """GET /reference/indices — Daftar indeks
 
-        **Kredit:** 0 kredit (tetap kena rate limit)
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {}
+        params: Dict[str, Any] = {"fields": fields}
         return await self._t.request("GET", "/reference/indices", params, if_none_match=if_none_match)
 
-    async def sectors(self, *, if_none_match: Optional[str] = None) -> Response[List[ReferenceSectorsDataItem]]:
+    async def sectors(self, *, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[ReferenceSectorsDataItem]]:
         """GET /reference/sectors — Daftar sektor & sub-sektor
 
-        **Kredit:** 0 kredit (tetap kena rate limit)
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {}
+        params: Dict[str, Any] = {"fields": fields}
         return await self._t.request("GET", "/reference/sectors", params, if_none_match=if_none_match)
 
-    async def calendar(self, *, from_: Optional[str] = None, to: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[ReferenceCalendarDataItem]]:
+    async def calendar(self, *, from_: Optional[str] = None, to: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[ReferenceCalendarDataItem]]:
         """GET /reference/calendar — Kalender hari bursa
 
-        **Kredit:** 0 kredit (tetap kena rate limit)
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"from": from_, "to": to}
+        params: Dict[str, Any] = {"from": from_, "to": to, "fields": fields}
         return await self._t.request("GET", "/reference/calendar", params, if_none_match=if_none_match)
 
 
@@ -2260,12 +2265,12 @@ class AsyncStocksAPI:
         params: Dict[str, Any] = {"date": date, "percentile": percentile, "min_value": min_value, "side": side, "from_time": from_time, "to_time": to_time, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/big-trades", params, if_none_match=if_none_match)
 
-    async def book_events(self, symbol: str, *, date: Optional[str] = None, percentile: Optional[Literal[80, 90, 95, 99]] = None, min_drop: Optional[Literal[30, 50, 70]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBookEventsData]:
+    async def book_events(self, symbol: str, *, date: Optional[str] = None, percentile: Optional[Literal[80, 90, 95, 99]] = None, min_drop: Optional[Literal[30, 50, 70]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBookEventsData]:
         """GET /stocks/{symbol}/book-events — Book events (wall ditarik, absorption)
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"date": date, "percentile": percentile, "min_drop": min_drop, "fields": fields}
+        params: Dict[str, Any] = {"date": date, "percentile": percentile, "min_drop": min_drop, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/book-events", params, if_none_match=if_none_match)
 
     async def volume_profile(self, symbol: str, *, date: Optional[str] = None, value_area: Optional[float] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolVolumeProfileData]:
@@ -2284,15 +2289,21 @@ class AsyncStocksAPI:
         params: Dict[str, Any] = {"date": date, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/auction", params, if_none_match=if_none_match)
 
-    async def heatmap(self, symbol: str, *, date: Optional[str] = None, step: Optional[int] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, depth: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolHeatmapDataItem]]:
+    async def heatmap(self, symbol: str, *, date: Optional[str] = None, step: Optional[int] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, depth: Optional[int] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolHeatmapDataItem]]:
         """GET /stocks/{symbol}/heatmap — Heatmap order book per kolom waktu
 
-        Hanya sesi yang sudah selesai (isi `date`); semua kolom dikembalikan dalam satu respons. Heatmap sesi berjalan: WebSocket channel `heatmap`.
+        Hanya sesi yang sudah selesai (isi `date`); maks 1.000 kolom per halaman, lanjutkan dengan `cursor`. Heatmap sesi berjalan: WebSocket channel `heatmap`.
 
-        **Kredit:** Hanya sesi yang sudah selesai: 1 kredit per hit. Sesi berjalan (date kosong atau hari ini) ditolak 400 use_stream; pakai WebSocket channel heatmap
+        **Kredit:** Hanya sesi yang sudah selesai: 1 kredit per halaman (maks 1.000 kolom). Sesi berjalan (date kosong atau hari ini) ditolak 400 use_stream; pakai WebSocket channel heatmap
         """
-        params: Dict[str, Any] = {"date": date, "step": step, "from_time": from_time, "to_time": to_time, "depth": depth, "fields": fields}
+        params: Dict[str, Any] = {"date": date, "step": step, "from_time": from_time, "to_time": to_time, "depth": depth, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/heatmap", params, if_none_match=if_none_match)
+
+    async def heatmap_iter(self, symbol: str, *, date: Optional[str] = None, step: Optional[int] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, depth: Optional[int] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[StocksSymbolHeatmapDataItem]:
+        """Iterate every row of :meth:`heatmap` across all pages (1 Kredit per page)."""
+        params: Dict[str, Any] = {"date": date, "step": step, "from_time": from_time, "to_time": to_time, "depth": depth, "limit": limit, "fields": fields}
+        async for row in self._t.paginate(f"/stocks/{symbol}/heatmap", params):
+            yield row
 
     async def brokers_summary(self, symbol: str, *, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, from_: Optional[str] = None, to: Optional[str] = None, investor: Optional[Literal["all", "foreign", "domestic"]] = None, brokers: Optional[str] = None, side: Optional[Literal["both", "buy", "sell"]] = None, top: Optional[int] = None, board: Optional[Literal["RG"]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBrokersSummaryData]:
         """GET /stocks/{symbol}/brokers/summary — Broker summary
@@ -2391,7 +2402,7 @@ class AsyncBrokersAPI:
     async def foreign(self, *, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[Any]]:
         """GET /brokers/foreign — Daftar kode broker asing yang dipakai perhitungan PTB
 
-        Kode broker yang PTB hitung sebagai asing pada broker summary, net position, dan foreign flow (urut A–Z). Untuk nama dan jenis semua broker gratis: `/reference/brokers?type=foreign`.
+        Kode broker yang PTB hitung sebagai asing pada broker summary, net position, dan foreign flow (urut A–Z). Untuk nama dan jenis semua broker: `/reference/brokers?type=foreign`.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
