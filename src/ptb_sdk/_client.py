@@ -18,6 +18,7 @@ from ._response import Billing, RateLimit, Response
 from ._version import __version__
 
 DEFAULT_BASE_URL = "https://api.papertobillion.com/v1"
+#: 202 is retried as "not ready yet" (an accepted-but-pending answer); 503 ``preparing`` likewise.
 RETRY_STATUSES = {202, 429, 500, 502, 503, 504}
 
 
@@ -90,7 +91,8 @@ class _Base:
 
     def _delay(self, attempt: int, retry_after: Optional[float]) -> float:
         if retry_after is not None:
-            return retry_after  # the server knows best; honour Retry-After exactly
+            # Honour the server's Retry-After, but never sleep longer than backoff_max.
+            return min(retry_after, self.backoff_max)
         d = min(self.backoff_max, self.backoff_base * (2**attempt))
         return d * (0.5 + random.random() / 2)
 
@@ -168,7 +170,7 @@ class SyncTransport(_Base):
                     time.sleep(self._delay(attempt, None))
                     attempt += 1
                     continue
-                raise _errors.ConnectionError(str(e)) from e
+                raise _errors.PTBConnectionError(str(e)) from e
             if self._should_retry(r.status_code, attempt):
                 time.sleep(self._delay(attempt, _retry_after(r.headers)))
                 attempt += 1
@@ -218,7 +220,7 @@ class AsyncTransport(_Base):
                     await asyncio.sleep(self._delay(attempt, None))
                     attempt += 1
                     continue
-                raise _errors.ConnectionError(str(e)) from e
+                raise _errors.PTBConnectionError(str(e)) from e
             if self._should_retry(r.status_code, attempt):
                 await asyncio.sleep(self._delay(attempt, _retry_after(r.headers)))
                 attempt += 1

@@ -4,11 +4,11 @@ from ._client import DEFAULT_BASE_URL, PTB, AsyncPTB
 from ._endpoints import OPERATIONS
 from ._errors import (
     APIError,
-    ConnectionError,
     DataPreparingError,
     InsufficientCreditsError,
     InvalidParamsError,
     NotFoundError,
+    PTBConnectionError,
     PTBError,
     RangeTooLargeError,
     RateLimitedError,
@@ -34,7 +34,7 @@ __all__ = [
     "DEFAULT_STREAM_URL",
     "PTBError",
     "APIError",
-    "ConnectionError",
+    "PTBConnectionError",
     "InvalidParamsError",
     "RangeTooLargeError",
     "UnauthorizedError",

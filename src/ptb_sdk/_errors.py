@@ -9,8 +9,11 @@ class PTBError(Exception):
     """Base class for every error raised by the SDK."""
 
 
-class ConnectionError(PTBError):  # noqa: A001 - intentional, scoped to ptb_sdk
-    """The request could not reach the API (network failure or timeout)."""
+class PTBConnectionError(PTBError):
+    """The request could not reach the API (network failure or timeout).
+
+    Named ``PTBConnectionError`` so it does not shadow the builtin ``ConnectionError``.
+    """
 
 
 class APIError(PTBError):
@@ -75,7 +78,7 @@ class RateLimitedError(APIError):
 class DataPreparingError(APIError):
     """HTTP 503 ``preparing``: data is being prepared; retried automatically until ``max_retries``.
 
-    Older servers answered HTTP 202 ``data_preparing``; both are mapped here.
+    A bare HTTP 202 with an error body is also mapped here (and retried) for robustness.
     """
 
     code = "preparing"
@@ -93,7 +96,6 @@ ERROR_CODES: Dict[str, Type[APIError]] = {
     "symbol_not_found": SymbolNotFoundError,
     "rate_limited": RateLimitedError,
     "preparing": DataPreparingError,
-    "data_preparing": DataPreparingError,  # legacy (HTTP 202)
 }
 
 _BY_STATUS: Dict[int, Type[APIError]] = {

@@ -182,7 +182,7 @@ class Stream:
 
         if self.connects > 0:
             if self.max_reconnects is not None and self._reconnects >= self.max_reconnects:
-                raise _errors.ConnectionError("stream: max_reconnects reached")
+                raise _errors.PTBConnectionError("stream: max_reconnects reached")
             d = min(self.backoff_max, self.backoff_base * (2**self._reconnects)) * (0.5 + random.random() / 2)
             self._reconnects += 1
             await asyncio.sleep(d)
