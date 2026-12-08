@@ -185,7 +185,7 @@ class SyncTransport(_Base):
             res = self.request("GET", path, p)
             yield from res.data or []
             cur = res.next_cursor
-            if not cur:
+            if not cur or cur == p.get("cursor"):  # last page, or a server repeating itself
                 return
             p["cursor"] = cur
 
@@ -236,7 +236,7 @@ class AsyncTransport(_Base):
             for row in res.data or []:
                 yield row
             cur = res.next_cursor
-            if not cur:
+            if not cur or cur == p.get("cursor"):  # last page, or a server repeating itself
                 return
             p["cursor"] = cur
 
