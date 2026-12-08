@@ -14,10 +14,11 @@ Official Python SDK for the **PTB Public API**: Indonesia Stock Exchange data & 
 ### Instalasi
 
 ```bash
-pip install ptb-sdk
+pip install ptb-sdk            # REST saja
+pip install 'ptb-sdk[stream]'  # + WebSocket (Stream)
 ```
 
-Python 3.9+. Dependensi: `httpx`, `websockets`.
+Python 3.10+. Dependensi: `httpx`; `websockets` hanya lewat extra `[stream]`. Tanpa extra itu, `from ptb_sdk import Stream` melempar `ImportError` berisi perintah instalnya.
 
 ### Mulai cepat
 
@@ -50,9 +51,12 @@ Setiap endpoint `/v1` punya method bertipe, dikelompokkan per awalan path:
 | `GET /market/net-flow` | `ptb.market.net_flow(...)` |
 | `GET /indices/{code}` | `ptb.indices.get("IHSG", interval="1d")` |
 | `GET /compare` | `ptb.compare(symbols="BBCA,BBRI")` |
-| `POST /batch` | `ptb.batch({...})` |
+| `POST /batch` | `ptb.batch({"items": [...]})` |
+| `POST /quota/estimate` | `ptb.quota.estimate({"items": [...]})` |
 
-Daftar lengkap (69 operasi) ada di `ptb_sdk.OPERATIONS`. Parameter `from` ditulis `from_`. Bentuk `data` tiap respons punya `TypedDict` sendiri, jadi editor bisa melengkapi nama kolom.
+Ada 70 operasi. Parameter `from` ditulis `from_`. Bentuk `data` tiap respons punya `TypedDict` sendiri, jadi editor bisa melengkapi nama kolom. Body `batch` dan `quota.estimate` bertipe `BatchRequest` / `QuotaEstimateRequest` (item: `RequestItem` dengan `path`, opsional `id` dan `params`); hasil `batch` bertipe `BatchData` (`status`, `results: List[BatchResult]`).
+
+Tanggal dan waktu selalu string ISO 8601 (`"2026-11-26"`, `"2026-12-02T15:37:00+07:00"`), baik di parameter maupun di respons. Ini keputusan permanen: SDK tidak akan mengubahnya menjadi `datetime`.
 
 ### Paging
 
@@ -63,7 +67,7 @@ for t in ptb.stocks.trades_iter("BBCA", date="2026-11-26", fields="time,price,lo
     ...
 ```
 
-Untuk paging manual, kirim `cursor=r.next_cursor`.
+Untuk paging manual, kirim `cursor=r.next_cursor`. `r.has_more` bernilai `True` hanya kalau server mengirim `meta.has_more: true`; `r.next_cursor` bernilai `None` kalau `has_more` tidak ada/false atau cursor kosong, jadi paging selalu berhenti.
 
 ### Kredit, ETag, dan 304
 
@@ -73,7 +77,7 @@ Untuk paging manual, kirim `cursor=r.next_cursor`.
 
 ### Retry dan idempotency
 
-- Status 429, 5xx (termasuk 503 `preparing` saat data sedang disiapkan), dan error jaringan diulang otomatis (`max_retries=3`) dengan backoff eksponensial + jitter. Kalau server mengirim `Retry-After`, SDK menunggu persis selama itu.
+- Status 429, 5xx (termasuk 503 `preparing` saat data sedang disiapkan), dan error jaringan diulang otomatis (`max_retries=3`) dengan backoff eksponensial + jitter. Kalau server mengirim `Retry-After`, SDK menunggu selama itu, tetapi tidak lebih dari `backoff_max` (default 30 detik). Respons HTTP 202 ("belum siap") juga diulang dengan cara yang sama.
 - Setiap `POST` otomatis membawa `Idempotency-Key`, dan kunci yang sama dipakai ulang di setiap retry sehingga tidak ditagih dobel. Bisa diisi sendiri: `ptb.batch(body, idempotency_key="...")`.
 
 ### Error
@@ -88,9 +92,9 @@ Semua error turunan `ptb_sdk.PTBError`. Error dari API (`APIError`) punya `statu
 | `insufficient_credits` | 402 | `InsufficientCreditsError` |
 | `symbol_not_found` | 404 | `SymbolNotFoundError` (turunan `NotFoundError`) |
 | `rate_limited` | 429 | `RateLimitedError` |
-| `data_preparing` | 202 | `DataPreparingError` |
+| `preparing` | 503 | `DataPreparingError` |
 | 5xx | 5xx | `ServerError` |
-| jaringan | – | `ConnectionError` |
+| jaringan / timeout | – | `PTBConnectionError` |
 
 ### WebSocket
 
@@ -112,11 +116,12 @@ async def main():
 asyncio.run(main())
 ```
 
-Kalau koneksi putus, SDK menyambung ulang dengan backoff lalu `subscribe` lagi ke semua channel. Hanya channel `trades` yang di-`resume` dari `seq` terakhir per saham (trade yang dikirim ulang ditagih 5 Kredit per 1.000); channel lain cukup di-subscribe ulang dan melanjutkan dari data live. Tarif channel tercantum di `spec/asyncapi.json`; misalnya `picks` 1 Kredit per menit (satu langganan, tanpa `symbols`) dan `bookevents` 5 Kredit per detik per saham tanpa data awal dan tanpa resume. `ping` dikirim saat koneksi diam. Pesan `{"type":"error"}` (misalnya `insufficient_credits`) diteruskan ke loop. Pakai `raise_errors=True` kalau ingin error itu dilempar sebagai `StreamError`. Channel yang tersedia: `trades`, `orderflow`, `orderbook`, `heatmap`, `bigtrades`, `bookevents`, `quote`, `index`, `market`, `picks`.
+Kalau koneksi putus, SDK menyambung ulang dengan backoff lalu `subscribe` lagi ke semua channel. Hanya channel `trades` yang di-`resume` dari `seq` terakhir per saham (trade yang dikirim ulang ditagih 5 Kredit per 1.000); channel lain cukup di-subscribe ulang dan melanjutkan dari data live. Tarif channel tercantum di `spec/asyncapi.json`; misalnya `picks` 1 Kredit per menit (satu langganan, tanpa `symbols`) dan `bookevents` 5 Kredit per detik per saham tanpa data awal dan tanpa resume. `ping` dikirim saat koneksi diam. Pesan `{"type":"error"}` (misalnya `insufficient_credits`) diteruskan ke loop. Pakai `raise_errors=True` kalau ingin error itu dilempar sebagai `StreamError`. Channel yang tersedia ada di tuple `ptb_sdk.CHANNELS`: `trades`, `orderflow`, `orderbook`, `heatmap`, `bigtrades`, `bookevents`, `quote`, `index`, `market`, `picks`. `s.last_seq` (seq terakhir per `(channel, symbol)`) dan `s.connects` hanya-baca; pakai `s.resume(...)` untuk mengubah titik lanjut.
 
 ### Async dan lain-lain
 
 - `AsyncPTB` punya method yang sama dengan `PTB`, dipanggil dengan `await` (`async for` untuk `*_iter`).
+- Tutup klien dengan `ptb.close()` / `await aptb.aclose()` (konvensi Python, sama seperti `httpx`), atau pakai `with PTB() as ptb:` / `async with AsyncPTB() as ptb:`. `Stream` ditutup dengan `await s.close()` atau `async with`.
 - `ptb.raw("GET", "/market/eod", {"date": "2026-11-26"})` mengembalikan respons mentah (tanpa parsing dan retry).
 - `ptb.request("GET", "/path-baru")` memanggil endpoint yang belum ada di SDK.
 - `PTB_BASE_URL` dan `PTB_STREAM_URL` mengganti URL default (berguna untuk mock).
@@ -130,10 +135,11 @@ Contoh lengkap ada di [`examples/`](examples).
 ### Install
 
 ```bash
-pip install ptb-sdk
+pip install ptb-sdk            # REST only
+pip install 'ptb-sdk[stream]'  # + WebSocket (Stream)
 ```
 
-Python 3.9+. Depends on `httpx` and `websockets`.
+Python 3.10+. Depends on `httpx`; `websockets` comes with the `[stream]` extra. Without it, `from ptb_sdk import Stream` raises an `ImportError` with the install command.
 
 ### Quickstart
 
@@ -149,15 +155,19 @@ print(q.data["last"], q.billing.credits_charged, q.billing.balance_after)
 
 ### Features
 
-- **Every `/v1` endpoint** as a typed method, grouped by path prefix (`ptb.stocks.*`, `ptb.market.*`, `ptb.indices.*`, ...). `ptb_sdk.OPERATIONS` maps all 69 operations. `from` is spelled `from_`.
-- **Paging:** `*_iter` methods follow `meta.next_cursor` (1,000 rows and 1 Kredit per page) with the same filters. Exception: today's trade data (`trades`, `trades/summary`, `orderflow`, `big-trades`, `volume-profile`, `auction`, `flow-summary`, `pressure`) is billed 5 Kredit per 1,000 not-yet-paid trades (minimum 5 per request), shared per account + symbol + day.
+- **Every `/v1` endpoint** as a typed method, grouped by path prefix (`ptb.stocks.*`, `ptb.market.*`, `ptb.indices.*`, ...). 70 operations. `from` is spelled `from_`. `batch` / `quota.estimate` bodies are typed (`BatchRequest`, `QuotaEstimateRequest`, `RequestItem`); `batch` returns `Response[BatchData]`.
+- **Dates** are always ISO 8601 strings, in parameters and responses. This is permanent; the SDK will not convert them to `datetime`.
+- **Paging:** `*_iter` methods follow `meta.next_cursor` only while `meta.has_more` is true (`r.has_more`; missing means `False`) (1,000 rows and 1 Kredit per page) with the same filters. Exception: today's trade data (`trades`, `trades/summary`, `orderflow`, `big-trades`, `volume-profile`, `auction`, `flow-summary`, `pressure`) is billed 5 Kredit per 1,000 not-yet-paid trades (minimum 5 per request), shared per account + symbol + day.
 - **Credits:** `r.billing` exposes the `billing` block and the `X-PTB-Credits-Charged/Remaining` headers. `r.rate_limit` exposes the `RateLimit-*` headers.
 - **ETag:** pass `if_none_match=r.etag`. A 304 sets `r.not_modified=True`, returns `data=None`, and costs 0 Kredit.
-- **Retries:** 429, 5xx (including 503 `preparing` while data is being prepared), and network errors are retried with exponential backoff and jitter. `Retry-After` is honoured exactly.
+- **Retries:** 429, 5xx (including 503 `preparing` while data is being prepared), and network errors are retried with exponential backoff and jitter. `Retry-After` is honoured, capped at `backoff_max` (default 30 s). HTTP 202 ("not ready yet") is retried the same way.
 - **Idempotency:** every `POST` gets an automatic `Idempotency-Key`, reused across retries.
-- **Typed errors:** `InvalidParamsError`, `RangeTooLargeError`, `UnauthorizedError`, `InsufficientCreditsError`, `SymbolNotFoundError`, `RateLimitedError`, `DataPreparingError`, `ServerError`, and `ConnectionError`, all subclasses of `PTBError`, with `code`, `docs_url`, and `request_id`.
-- **WebSocket:** `Stream` supports subscribe/unsubscribe/resume, reconnects automatically, and pings when idle. Only `trades` is resumed from the last `seq` per symbol (resent trades cost 5 Kredit per 1,000); other channels are simply re-subscribed. Per-channel rates are listed in `spec/asyncapi.json` (e.g. `picks` costs 1 Kredit per minute; `bookevents` 5 Kredit per second per symbol, with no initial data and no resume).
+- **Typed errors:** `InvalidParamsError`, `RangeTooLargeError`, `UnauthorizedError`, `InsufficientCreditsError`, `SymbolNotFoundError`, `RateLimitedError`, `DataPreparingError` (503 `preparing`), `ServerError`, and `PTBConnectionError` (network failure or timeout; does not shadow the builtin `ConnectionError`), all subclasses of `PTBError`, with `code`, `docs_url`, and `request_id`.
+- **WebSocket:** `Stream` supports subscribe/unsubscribe/resume, reconnects automatically, and pings when idle. Only `trades` is resumed from the last `seq` per symbol (resent trades cost 5 Kredit per 1,000); other channels are simply re-subscribed. Per-channel rates are listed in `spec/asyncapi.json` (e.g. `picks` costs 1 Kredit per minute; `bookevents` 5 Kredit per second per symbol, with no initial data and no resume). `ptb_sdk.CHANNELS` is a tuple of channel names; `s.last_seq` and `s.connects` are read-only.
 - **Async:** `AsyncPTB` has the same API with `await`.
+- **Closing:** `close()` for `PTB`, `aclose()` for `AsyncPTB` (the Python convention, as in `httpx`), or use them as (async) context managers.
+
+Upgrading from 0.2? See [CHANGELOG.md](CHANGELOG.md) for the 0.3.0 breaking changes.
 
 See [`examples/`](examples).
 
@@ -166,7 +176,7 @@ See [`examples/`](examples).
 ## Development
 
 ```bash
-python -m venv .venv && .venv/bin/pip install -e '.[dev]'
+python -m venv .venv && .venv/bin/pip install -e '.[dev,stream]'
 npx @stoplight/prism-cli@5.14.2 mock -p 4010 spec/openapi.json &   # mock server from the contract
 PTB_MOCK_URL=http://127.0.0.1:4010 .venv/bin/pytest
 .venv/bin/ruff check . && .venv/bin/mypy src

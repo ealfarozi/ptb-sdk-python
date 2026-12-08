@@ -1,6 +1,27 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 — Unreleased
+
+Pre-1.0 breaking release. Migration notes inline.
+
+### Breaking
+
+- `Response.next_cursor` no longer treats a missing `meta.has_more` as true: a cursor is returned only when `has_more` is true **and** `next_cursor` is a non-empty string. New `Response.has_more` (missing means `False`). `*_iter` also stops if the server repeats a cursor.
+- `ConnectionError` renamed to `PTBConnectionError` (it shadowed the builtin). The old name is no longer exported: `except ptb_sdk.ConnectionError` → `except ptb_sdk.PTBConnectionError`.
+- `OPERATIONS` is private (`ptb_sdk._endpoints._OPERATIONS`) and removed from `ptb_sdk`. `CHANNELS` stays public and is a tuple.
+- `Stream.last_seq` (now a read-only mapping) and `Stream.connects` are read-only properties. Use `Stream.resume()` to set a resume point.
+- The legacy `data_preparing` error code is no longer mapped; the server sends 503 `preparing` (`DataPreparingError`). A bare HTTP 202 is still retried.
+- `Retry-After` is capped at `backoff_max` (default 30 s) instead of being honoured without limit.
+- `websockets` is now optional: `pip install 'ptb-sdk[stream]'`. Importing `Stream` without it raises `ImportError` with that hint. `StreamError` moved to `ptb_sdk._errors` (still exported as `ptb_sdk.StreamError`).
+- Requires Python 3.10+ (3.9 dropped).
+- `batch()` / `quota.estimate()` bodies are typed (`BatchRequest`, `QuotaEstimateRequest`, `RequestItem`) and `batch()` returns `Response[BatchData]` (`status`, `results: List[BatchResult]`); type checkers may flag previously accepted untyped dicts.
+
+### Other
+
+- Package type-checks under `mypy --strict`; CI runs ruff, mypy and pytest on 3.10/3.11/3.13 with the `[stream]` extra.
+- README: dates are permanently ISO strings; `close()`/`aclose()` naming documented.
+
+## 0.2.6
 
 - New: `GET /brokers/top` (broker teraktif: largest buy + sell value over the last 1, 5 or 20 exchange days; `type` all/foreign/domestic, `limit` up to 20) as `brokers.top()`. 70 operations.
 
