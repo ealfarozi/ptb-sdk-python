@@ -830,6 +830,19 @@ class StocksSymbolBrokersQuadrantDataBrokersItem(TypedDict, total=False):
     group: str  # Kelompok broker: shark (broker besar/bandar), retail (broker ritel), atau string kosong bila tidak termasuk keduanya
     net_value: int  # Nilai beli − nilai jual broker di rentang (Rp, papan RG); positif = net beli
 
+class BrokersTopData(TypedDict, total=False):
+    as_of: str  # Hari bursa terakhir dalam jendela
+    type: str  # all, foreign, atau domestic
+    days: int  # Jendela yang diminta
+    dates: List[str]  # Hari bursa yang dijumlah, urut naik
+    items: List[BrokersTopDataItemsItem]  # {code, name, type (foreign/domestic), value (Rp, beli + jual)}
+
+class BrokersTopDataItemsItem(TypedDict, total=False):
+    code: str  # Kode saham BEI (4 huruf), kecuali disebut lain
+    name: str  # Nama
+    type: str  # all, foreign, atau domestic
+    value: int  # Nilai transaksi (Rp)
+
 class BrokersCodeActivityDataItem(TypedDict, total=False):
     buy_avg: float  # Harga rata-rata beli: nilai beli ÷ volume beli (Rp); 0 bila tidak ada beli
     buy_freq: int  # Jumlah transaksi beli (kali)
@@ -1627,6 +1640,16 @@ class BrokersAPI:
         params: Dict[str, Any] = {"fields": fields}
         return self._t.request("GET", "/brokers/foreign", params, if_none_match=if_none_match)
 
+    def top(self, *, type: Optional[Literal["all", "foreign", "domestic"]] = None, days: Optional[Literal[1, 5, 20]] = None, limit: Optional[int] = None, board: Optional[Literal["RG"]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[BrokersTopData]:
+        """GET /brokers/top — Broker teraktif: nilai transaksi (beli + jual) terbesar
+
+        Peringkat broker menurut total nilai beli + nilai jual (Rp) semua saham dalam 1, 5, atau 20 hari bursa terakhir yang datanya lengkap. `as_of` = hari bursa terakhir yang dihitung, `dates` = hari yang dijumlah. Sama dengan Broker Teraktif di web dan MCP. Nilai di luar daftar ditolak 400 tanpa potongan. Hanya papan reguler (RG), lihat `meta.board`.
+
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        """
+        params: Dict[str, Any] = {"type": type, "days": days, "limit": limit, "board": board, "fields": fields}
+        return self._t.request("GET", "/brokers/top", params, if_none_match=if_none_match)
+
     def activity(self, code: str, *, from_: Optional[str] = None, to: Optional[str] = None, side: Optional[Literal["both", "buy", "sell"]] = None, sort: Optional[Literal["net", "buy", "sell", "value"]] = None, order: Optional[Literal["asc", "desc"]] = None, board: Optional[Literal["RG"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[BrokersCodeActivityDataItem]]:
         """GET /brokers/{code}/activity — Saham yang dibeli/dijual satu broker
 
@@ -2409,6 +2432,16 @@ class AsyncBrokersAPI:
         params: Dict[str, Any] = {"fields": fields}
         return await self._t.request("GET", "/brokers/foreign", params, if_none_match=if_none_match)
 
+    async def top(self, *, type: Optional[Literal["all", "foreign", "domestic"]] = None, days: Optional[Literal[1, 5, 20]] = None, limit: Optional[int] = None, board: Optional[Literal["RG"]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[BrokersTopData]:
+        """GET /brokers/top — Broker teraktif: nilai transaksi (beli + jual) terbesar
+
+        Peringkat broker menurut total nilai beli + nilai jual (Rp) semua saham dalam 1, 5, atau 20 hari bursa terakhir yang datanya lengkap. `as_of` = hari bursa terakhir yang dihitung, `dates` = hari yang dijumlah. Sama dengan Broker Teraktif di web dan MCP. Nilai di luar daftar ditolak 400 tanpa potongan. Hanya papan reguler (RG), lihat `meta.board`.
+
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        """
+        params: Dict[str, Any] = {"type": type, "days": days, "limit": limit, "board": board, "fields": fields}
+        return await self._t.request("GET", "/brokers/top", params, if_none_match=if_none_match)
+
     async def activity(self, code: str, *, from_: Optional[str] = None, to: Optional[str] = None, side: Optional[Literal["both", "buy", "sell"]] = None, sort: Optional[Literal["net", "buy", "sell", "value"]] = None, order: Optional[Literal["asc", "desc"]] = None, board: Optional[Literal["RG"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[BrokersCodeActivityDataItem]]:
         """GET /brokers/{code}/activity — Saham yang dibeli/dijual satu broker
 
@@ -2566,4 +2599,4 @@ class _AsyncEndpoints:
 
 
 #: Every REST operation -> SDK method (``namespace.method``)
-OPERATIONS: Dict[str, str] = {"GET /account": "account.get", "GET /account/balance": "account.balance", "GET /account/usage": "account.usage", "POST /quota/estimate": "quota.estimate", "GET /me/watchlist": "me.watchlist", "GET /reference/stocks": "reference.stocks", "GET /reference/brokers": "reference.brokers", "GET /reference/indices": "reference.indices", "GET /reference/sectors": "reference.sectors", "GET /reference/calendar": "reference.calendar", "GET /market/eod": "market.eod", "GET /market/most-active": "market.most_active", "GET /market/movers": "market.movers", "GET /market/bubbles": "market.bubbles", "GET /market/net-flow": "market.net_flow", "GET /market/foreign-flow": "market.foreign_flow", "GET /market/foreign-flow/stocks": "market.foreign_flow_stocks", "GET /market/flow": "market.flow", "GET /market/action": "market.action", "GET /market/premarket-auction": "market.premarket_auction", "GET /market/scripless": "market.scripless", "GET /market/scripless/top": "market.scripless_top", "GET /indices": "indices.list", "GET /indices/{code}": "indices.get", "GET /indices/activity": "indices.activity", "GET /indices/ihsg/flow": "indices.ihsg_flow", "GET /indices/ihsg/contributors": "indices.ihsg_contributors", "GET /indices/ihsg/sectors": "indices.ihsg_sectors", "GET /indices/ihsg/sectors/rotation": "indices.ihsg_sectors_rotation", "GET /indices/ihsg/clusters": "indices.ihsg_clusters", "GET /indices/ptb": "indices.ptb", "GET /indices/ptb/history": "indices.ptb_history", "GET /stocks/{symbol}/profile": "stocks.profile", "GET /stocks/{symbol}/quote": "stocks.quote", "GET /stocks/{symbol}/ohlcv": "stocks.ohlcv", "GET /stocks/{symbol}/corporate-actions": "stocks.corporate_actions", "GET /stocks/{symbol}/foreign-flow": "stocks.foreign_flow", "GET /stocks/{symbol}/scripless": "stocks.scripless", "GET /stocks/{symbol}/technical": "stocks.technical", "GET /stocks/{symbol}/performance": "stocks.performance", "GET /compare": "compare", "GET /stocks/{symbol}/orderbook": "stocks.orderbook", "GET /stocks/{symbol}/orderflow": "stocks.orderflow", "GET /stocks/{symbol}/trades": "stocks.trades", "GET /stocks/{symbol}/trades/summary": "stocks.trades_summary", "GET /stocks/{symbol}/flow-summary": "stocks.flow_summary", "GET /stocks/{symbol}/pressure": "stocks.pressure", "GET /stocks/{symbol}/big-trades": "stocks.big_trades", "GET /stocks/{symbol}/book-events": "stocks.book_events", "GET /stocks/{symbol}/volume-profile": "stocks.volume_profile", "GET /stocks/{symbol}/auction": "stocks.auction", "GET /stocks/{symbol}/heatmap": "stocks.heatmap", "GET /stocks/{symbol}/brokers/summary": "stocks.brokers_summary", "GET /stocks/{symbol}/brokers/net-position": "stocks.brokers_net_position", "GET /stocks/{symbol}/brokers/flow": "stocks.brokers_flow", "GET /stocks/{symbol}/brokers/inventory": "stocks.brokers_inventory", "GET /stocks/{symbol}/brokers/quadrant": "stocks.brokers_quadrant", "GET /brokers/foreign": "brokers.foreign", "GET /brokers/{code}/activity": "brokers.activity", "GET /brokers/{code}/stalker": "brokers.stalker", "GET /brokers/{code}/quadrant": "brokers.quadrant", "GET /radar/market": "radar.market", "GET /radar/anomaly": "radar.anomaly", "GET /rankings/trade-flow": "rankings.trade_flow", "GET /radar/technical": "radar.technical", "GET /picks/today": "picks.today", "GET /picks/history": "picks.history", "GET /picks/stats": "picks.stats", "POST /batch": "batch"}
+OPERATIONS: Dict[str, str] = {"GET /account": "account.get", "GET /account/balance": "account.balance", "GET /account/usage": "account.usage", "POST /quota/estimate": "quota.estimate", "GET /me/watchlist": "me.watchlist", "GET /reference/stocks": "reference.stocks", "GET /reference/brokers": "reference.brokers", "GET /reference/indices": "reference.indices", "GET /reference/sectors": "reference.sectors", "GET /reference/calendar": "reference.calendar", "GET /market/eod": "market.eod", "GET /market/most-active": "market.most_active", "GET /market/movers": "market.movers", "GET /market/bubbles": "market.bubbles", "GET /market/net-flow": "market.net_flow", "GET /market/foreign-flow": "market.foreign_flow", "GET /market/foreign-flow/stocks": "market.foreign_flow_stocks", "GET /market/flow": "market.flow", "GET /market/action": "market.action", "GET /market/premarket-auction": "market.premarket_auction", "GET /market/scripless": "market.scripless", "GET /market/scripless/top": "market.scripless_top", "GET /indices": "indices.list", "GET /indices/{code}": "indices.get", "GET /indices/activity": "indices.activity", "GET /indices/ihsg/flow": "indices.ihsg_flow", "GET /indices/ihsg/contributors": "indices.ihsg_contributors", "GET /indices/ihsg/sectors": "indices.ihsg_sectors", "GET /indices/ihsg/sectors/rotation": "indices.ihsg_sectors_rotation", "GET /indices/ihsg/clusters": "indices.ihsg_clusters", "GET /indices/ptb": "indices.ptb", "GET /indices/ptb/history": "indices.ptb_history", "GET /stocks/{symbol}/profile": "stocks.profile", "GET /stocks/{symbol}/quote": "stocks.quote", "GET /stocks/{symbol}/ohlcv": "stocks.ohlcv", "GET /stocks/{symbol}/corporate-actions": "stocks.corporate_actions", "GET /stocks/{symbol}/foreign-flow": "stocks.foreign_flow", "GET /stocks/{symbol}/scripless": "stocks.scripless", "GET /stocks/{symbol}/technical": "stocks.technical", "GET /stocks/{symbol}/performance": "stocks.performance", "GET /compare": "compare", "GET /stocks/{symbol}/orderbook": "stocks.orderbook", "GET /stocks/{symbol}/orderflow": "stocks.orderflow", "GET /stocks/{symbol}/trades": "stocks.trades", "GET /stocks/{symbol}/trades/summary": "stocks.trades_summary", "GET /stocks/{symbol}/flow-summary": "stocks.flow_summary", "GET /stocks/{symbol}/pressure": "stocks.pressure", "GET /stocks/{symbol}/big-trades": "stocks.big_trades", "GET /stocks/{symbol}/book-events": "stocks.book_events", "GET /stocks/{symbol}/volume-profile": "stocks.volume_profile", "GET /stocks/{symbol}/auction": "stocks.auction", "GET /stocks/{symbol}/heatmap": "stocks.heatmap", "GET /stocks/{symbol}/brokers/summary": "stocks.brokers_summary", "GET /stocks/{symbol}/brokers/net-position": "stocks.brokers_net_position", "GET /stocks/{symbol}/brokers/flow": "stocks.brokers_flow", "GET /stocks/{symbol}/brokers/inventory": "stocks.brokers_inventory", "GET /stocks/{symbol}/brokers/quadrant": "stocks.brokers_quadrant", "GET /brokers/foreign": "brokers.foreign", "GET /brokers/top": "brokers.top", "GET /brokers/{code}/activity": "brokers.activity", "GET /brokers/{code}/stalker": "brokers.stalker", "GET /brokers/{code}/quadrant": "brokers.quadrant", "GET /radar/market": "radar.market", "GET /radar/anomaly": "radar.anomaly", "GET /rankings/trade-flow": "rankings.trade_flow", "GET /radar/technical": "radar.technical", "GET /picks/today": "picks.today", "GET /picks/history": "picks.history", "GET /picks/stats": "picks.stats", "POST /batch": "batch"}
