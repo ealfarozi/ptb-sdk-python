@@ -69,5 +69,13 @@ __all__ = [
     "__version__",
 ]
 
-if find_spec("websockets") is None:  # keep ``from ptb_sdk import *`` working without the [stream] extra
+
+def _has_websockets() -> bool:
+    try:
+        return find_spec("websockets") is not None
+    except (ImportError, ValueError, AttributeError):  # e.g. sys.modules["websockets"] = None
+        return False
+
+
+if not _has_websockets():  # keep ``from ptb_sdk import *`` working without the [stream] extra
     __all__.remove("Stream")
