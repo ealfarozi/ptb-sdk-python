@@ -1,7 +1,7 @@
 """Official Python SDK for the PTB Public API (Bursa Efek Indonesia data & analytics)."""
 
 from ._client import DEFAULT_BASE_URL, PTB, AsyncPTB
-from ._endpoints import OPERATIONS
+from ._endpoints import BatchData, BatchItemError, BatchRequest, BatchResult, QuotaEstimateRequest, RequestItem
 from ._errors import (
     APIError,
     DataPreparingError,
@@ -28,7 +28,12 @@ __all__ = [
     "Response",
     "Billing",
     "RateLimit",
-    "OPERATIONS",
+    "BatchRequest",
+    "BatchData",
+    "BatchResult",
+    "BatchItemError",
+    "QuotaEstimateRequest",
+    "RequestItem",
     "CHANNELS",
     "DEFAULT_BASE_URL",
     "DEFAULT_STREAM_URL",

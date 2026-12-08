@@ -34,7 +34,7 @@ def _resolve(client, dotted):
 @pytest.mark.parametrize("method,path,op", list(_cases()))
 def test_endpoint_against_mock(method, path, op):
     c = ptb_sdk.PTB("ptbk_test_dummy", base_url=MOCK, max_retries=0)
-    fn = _resolve(c, ptb_sdk.OPERATIONS[f"{method} {path}"])
+    fn = _resolve(c, ptb_sdk._endpoints._OPERATIONS[f"{method} {path}"])
     args = [p["schema"].get("example", "BBCA") for p in op["parameters"] if p["in"] == "path"]
     kw = {p["name"]: p["schema"].get("example", "BBCA,BBRI") for p in op["parameters"] if p["in"] == "query" and p.get("required")}
     if "requestBody" in op:

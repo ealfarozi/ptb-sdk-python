@@ -135,6 +135,57 @@ def doc_line(s):
 # ---------------------------------------------------------------- Python
 
 
+# Request bodies the spec only types as "object" (and the /batch result, which has no "data"
+# envelope). Shapes follow the examples in spec/openapi.json and docs/public-api/catalog.md.
+PY_BODY_TYPES = {
+    "postBatch": ("BatchRequest", "BatchData"),
+    "postQuotaEstimate": ("QuotaEstimateRequest", None),
+}
+
+PY_STATIC_TYPES = '''
+
+class RequestItem(TypedDict, total=False):
+    """One sub-request of ``batch`` / ``quota.estimate``."""
+
+    id: str  # your own label, echoed back in the result
+    path: Required[str]  # endpoint path without /v1, e.g. "/stocks/BBCA/quote"
+    params: Dict[str, Any]  # query parameters of that endpoint
+
+
+class QuotaEstimateRequest(TypedDict):
+    items: List[RequestItem]
+
+
+class BatchRequest(TypedDict, total=False):
+    items: Required[List[RequestItem]]
+    max_credits: int  # refuse the batch if the estimated maximum exceeds this
+
+
+class BatchItemError(TypedDict, total=False):
+    code: str
+    message: str
+    docs_url: str
+
+
+class BatchResult(TypedDict, total=False):
+    """One item of ``BatchData.results``; ``data`` has the shape of the endpoint called."""
+
+    id: str
+    status: int  # HTTP status of this item
+    credits_charged: int
+    data: Any
+    meta: Dict[str, Any]
+    error: BatchItemError
+
+
+class BatchData(TypedDict, total=False):
+    """``POST /batch`` answers without a ``data`` envelope; the SDK exposes the rest here."""
+
+    status: int
+    results: List[BatchResult]
+'''
+
+
 def py_emit(spec):
     ops = load_ops(spec)
     defs = OrderedDict()
@@ -186,9 +237,9 @@ def py_emit(spec):
         "from typing import TYPE_CHECKING, Any, AsyncIterator, Dict, Iterator, List, Optional",
         "",
         "if sys.version_info >= (3, 11):",
-        "    from typing import Literal, TypedDict",
+        "    from typing import Literal, Required, TypedDict",
         "else:  # pragma: no cover",
-        "    from typing_extensions import Literal, TypedDict",
+        "    from typing_extensions import Literal, Required, TypedDict",
         "",
         "from ._response import Response",
         "",
@@ -197,7 +248,9 @@ def py_emit(spec):
         "",
     ]
     for op in ops:
-        op.py_data = py_type(op.data_schema, op.type_base + "Data")
+        body_t, data_t = PY_BODY_TYPES.get(op.op_id, (None, None))
+        op.py_body = body_t or "Dict[str, Any]"
+        op.py_data = data_t or py_type(op.data_schema, op.type_base + "Data")
         op.py_row = py_type(op.row_schema, op.type_base + "DataItem") if op.row_schema else None
     body = []
     for name, fields in defs.items():
@@ -209,6 +262,7 @@ def py_emit(spec):
                 continue
             body.append(f"    {k}: {t}" + (f"  # {d}" if d and d != k else ""))
     out += body
+    out.append(PY_STATIC_TYPES.rstrip("\n"))
     out.append("")
 
     namespaces = OrderedDict()
@@ -220,7 +274,7 @@ def py_emit(spec):
         for p in op.path_params:
             args.append(f"{pyarg(p['name'])}: str")
         if op.has_body:
-            args.append("body: Dict[str, Any]")
+            args.append(f"body: {op.py_body}")
         kw = [f"{pyarg(p['name'])}: {ptype(p)}" for p in op.query_params if p.get("required")]
         for p in op.query_params:
             if p["name"] == "cursor" or p.get("required"):
@@ -314,8 +368,8 @@ def py_emit(spec):
     ops_map = ", ".join(
         json.dumps(f"{op.method} {op.path}") + ": " + json.dumps((op.namespace + "." if op.namespace else "") + op.name) for op in ops
     )
-    out.append("\n#: Every REST operation -> SDK method (``namespace.method``)")
-    out.append(f"OPERATIONS: Dict[str, str] = {{{ops_map}}}")
+    out.append("\n#: Every REST operation -> SDK method (``namespace.method``). Private; used by tests and tooling.")
+    out.append(f"_OPERATIONS: Dict[str, str] = {{{ops_map}}}")
     return "\n".join(out) + "\n"
 
 

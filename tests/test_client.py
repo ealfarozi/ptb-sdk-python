@@ -224,7 +224,7 @@ def test_network_error_retried_then_raised(monkeypatch):
 
 def test_every_operation_has_a_method():
     c = make(lambda r: ok({}))
-    assert len(ptb_sdk.OPERATIONS) == 70
+    assert len(ptb_sdk._endpoints._OPERATIONS) == 70
     assert callable(c.compare) and callable(c.batch) and callable(c.indices.list)
 
 
