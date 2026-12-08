@@ -88,6 +88,17 @@ class ServerError(APIError):
     code = "server_error"
 
 
+class StreamError(PTBError):
+    """An ``{"type": "error"}`` message from the stream (e.g. ``insufficient_credits``)."""
+
+    def __init__(self, message: Dict[str, Any]) -> None:
+        self.message = message
+        inner = message.get("error")
+        err: Dict[str, Any] = inner if isinstance(inner, dict) else message
+        self.code = err.get("code")
+        super().__init__(f"stream error {self.code}: {err.get('message')}")
+
+
 ERROR_CODES: Dict[str, Type[APIError]] = {
     "invalid_params": InvalidParamsError,
     "range_too_large": RangeTooLargeError,

@@ -1,5 +1,9 @@
 """Official Python SDK for the PTB Public API (Bursa Efek Indonesia data & analytics)."""
 
+from importlib.util import find_spec
+from typing import TYPE_CHECKING, Any
+
+from ._channels import CHANNELS, DEFAULT_STREAM_URL
 from ._client import DEFAULT_BASE_URL, PTB, AsyncPTB
 from ._endpoints import BatchData, BatchItemError, BatchRequest, BatchResult, QuotaEstimateRequest, RequestItem
 from ._errors import (
@@ -13,12 +17,25 @@ from ._errors import (
     RangeTooLargeError,
     RateLimitedError,
     ServerError,
+    StreamError,
     SymbolNotFoundError,
     UnauthorizedError,
 )
 from ._response import Billing, RateLimit, Response
-from ._stream import CHANNELS, DEFAULT_STREAM_URL, Stream, StreamError
 from ._version import __version__
+
+if TYPE_CHECKING:  # pragma: no cover
+    from ._stream import Stream
+
+
+def __getattr__(name: str) -> Any:
+    # Stream needs the optional "websockets" extra; import it lazily so the REST client works without it.
+    if name == "Stream":
+        from ._stream import Stream
+
+        return Stream
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 __all__ = [
     "PTB",
@@ -51,3 +68,6 @@ __all__ = [
     "ServerError",
     "__version__",
 ]
+
+if find_spec("websockets") is None:  # keep ``from ptb_sdk import *`` working without the [stream] extra
+    __all__.remove("Stream")
