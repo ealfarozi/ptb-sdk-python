@@ -93,7 +93,7 @@ class _Base:
         if retry_after is not None:
             # Honour the server's Retry-After, but never sleep longer than backoff_max.
             return min(retry_after, self.backoff_max)
-        d = min(self.backoff_max, self.backoff_base * (2**attempt))
+        d: float = min(self.backoff_max, self.backoff_base * (2**attempt))
         return d * (0.5 + random.random() / 2)
 
     def _should_retry(self, status: int, attempt: int) -> bool:

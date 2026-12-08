@@ -7,16 +7,16 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-24.04  # Python 3.9 builds are not published for newer images
+    runs-on: ubuntu-24.04
     strategy:
       matrix:
-        python: ["3.9", "3.11", "3.13"]
+        python: ["3.10", "3.11", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - run: pip install -e '.[dev]'
+      - run: pip install -e '.[dev,stream]'
       - name: Generated code is up to date
         run: |
           python scripts/generate.py --lang python --out src/ptb_sdk/_endpoints.py
