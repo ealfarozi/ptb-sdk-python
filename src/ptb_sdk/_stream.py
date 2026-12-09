@@ -13,28 +13,20 @@ import asyncio
 import json
 import os
 import random
-from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
+from types import MappingProxyType
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Set, Tuple
+
+try:
+    import websockets
+except ImportError as e:  # pragma: no cover - exercised via a subprocess test
+    raise ImportError("ptb_sdk.Stream needs the optional 'websockets' dependency. Install it with: pip install 'ptb-sdk[stream]'") from e
 
 from . import _errors
+from ._channels import CHANNELS, DEFAULT_STREAM_URL, RESUMABLE
+from ._errors import StreamError
 from ._version import __version__
 
-DEFAULT_STREAM_URL = "wss://api.papertobillion.com/v1/stream"
-
-#: Channels defined in spec/asyncapi.json
-CHANNELS = ("trades", "orderflow", "orderbook", "heatmap", "bigtrades", "bookevents", "quote", "index", "market", "picks")
-#: Channels the server accepts ``op: resume`` for (it answers ``invalid_resume`` for any other)
-RESUMABLE = ("trades",)
-
-
-class StreamError(_errors.PTBError):
-    """An ``{"type": "error"}`` message from the stream (e.g. ``insufficient_credits``)."""
-
-    def __init__(self, message: Dict[str, Any]) -> None:
-        self.message = message
-        inner = message.get("error")
-        err: Dict[str, Any] = inner if isinstance(inner, dict) else message
-        self.code = err.get("code")
-        super().__init__(f"stream error {self.code}: {err.get('message')}")
+__all__ = ["CHANNELS", "DEFAULT_STREAM_URL", "RESUMABLE", "Stream", "StreamError"]
 
 
 class Stream:
@@ -72,11 +64,21 @@ class Stream:
         self._subs: Dict[Tuple[str, Optional[str]], Set[str]] = {}
         self._opts: Dict[Tuple[str, Optional[str]], Dict[str, Any]] = {}
         #: (channel, symbol) -> last seq seen
-        self.last_seq: Dict[Tuple[str, str], int] = {}
+        self._last_seq: Dict[Tuple[str, str], int] = {}
         self._ws: Any = None
         self._closed = False
         self._reconnects = 0
-        self.connects = 0
+        self._connects = 0
+
+    @property
+    def last_seq(self) -> Mapping[Tuple[str, str], int]:
+        """Read-only view of the last ``seq`` seen per ``(channel, symbol)``. Use :meth:`resume` to change it."""
+        return MappingProxyType(self._last_seq)
+
+    @property
+    def connects(self) -> int:
+        """Number of connection attempts made so far (successful or not)."""
+        return self._connects
 
     # -- public API -------------------------------------------------------
     async def subscribe(self, channel: str, symbols: Optional[Iterable[str]] = None, *, tf: Optional[str] = None, **extra: Any) -> None:
@@ -99,7 +101,7 @@ class Stream:
             self._subs.pop(key, None)
             self._opts.pop(key, None)
         for s in syms:
-            self.last_seq.pop((channel, s), None)
+            self._last_seq.pop((channel, s), None)
         await self._send_if_open(self._op("unsubscribe", channel, syms, tf, {}))
 
     async def resume(self, channel: str, symbol: str, from_seq: int) -> None:
@@ -109,7 +111,7 @@ class Stream:
         """
         if channel not in RESUMABLE:
             raise ValueError(f"resume is only supported for channel 'trades', not {channel!r}")
-        self.last_seq[(channel, symbol.upper())] = from_seq
+        self._last_seq[(channel, symbol.upper())] = from_seq
         await self._send_if_open({"op": "resume", "channel": channel, "symbol": symbol.upper(), "from_seq": from_seq})
 
     async def close(self) -> None:
@@ -128,8 +130,6 @@ class Stream:
         return self
 
     async def __anext__(self) -> Dict[str, Any]:
-        import websockets
-
         while not self._closed:
             if self._ws is None:
                 await self._connect()
@@ -144,15 +144,18 @@ class Stream:
                 self._ws = None
                 continue
             try:
-                msg = json.loads(raw)
+                decoded: Any = json.loads(raw)
             except ValueError:
                 continue
+            if not isinstance(decoded, dict):
+                continue
+            msg: Dict[str, Any] = decoded
             self._reconnects = 0
             t = msg.get("type")
             if t == "event":
                 seq, sym, ch = msg.get("seq"), msg.get("symbol"), msg.get("channel")
                 if isinstance(seq, int) and ch:
-                    self.last_seq[(ch, sym or "")] = seq
+                    self._last_seq[(ch, sym or "")] = seq
             elif t == "pong":
                 continue
             elif t == "error" and self.raise_errors:
@@ -178,11 +181,9 @@ class Stream:
                 self._ws = None
 
     async def _connect(self) -> None:
-        import websockets
-
-        if self.connects > 0:
+        if self._connects > 0:
             if self.max_reconnects is not None and self._reconnects >= self.max_reconnects:
-                raise _errors.ConnectionError("stream: max_reconnects reached")
+                raise _errors.PTBConnectionError("stream: max_reconnects reached")
             d = min(self.backoff_max, self.backoff_base * (2**self._reconnects)) * (0.5 + random.random() / 2)
             self._reconnects += 1
             await asyncio.sleep(d)
@@ -190,16 +191,16 @@ class Stream:
         try:
             self._ws = await websockets.connect(self.url, additional_headers=headers, ping_interval=None)
         except Exception as e:  # noqa: BLE001
-            self.connects += 1
+            self._connects += 1
             self._ws = None
             if getattr(getattr(e, "response", None), "status_code", None) == 401:
                 raise _errors.UnauthorizedError("stream: key rejected", status=401) from e
             return
-        self.connects += 1
+        self._connects += 1
         # Same order as the official guide: resume trades we already saw, then subscribe everything.
         for (ch, tf), syms in list(self._subs.items()):
             for s in sorted(syms):
-                seq = self.last_seq.get((ch, s))
+                seq = self._last_seq.get((ch, s))
                 if s and seq is not None and ch in RESUMABLE:
                     await self._send_if_open({"op": "resume", "channel": ch, "symbol": s, "from_seq": seq})
             await self._send_if_open(self._op("subscribe", ch, sorted(x for x in syms if x), tf, self._opts.get((ch, tf), {})))

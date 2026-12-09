@@ -87,14 +87,14 @@ def test_5xx_exhausts_retries(monkeypatch):
     assert calls["n"] == 3 and e.value.status == 503
 
 
-def test_data_preparing_202_retried(monkeypatch):
+def test_202_retried(monkeypatch):
     monkeypatch.setattr("ptb_sdk._client.time.sleep", lambda s: None)
     calls = {"n": 0}
 
     def h(req):
         calls["n"] += 1
         if calls["n"] == 1:
-            return httpx.Response(202, json={"error": {"code": "data_preparing", "message": "wait"}}, headers={"Retry-After": "1"})
+            return httpx.Response(202, json={"error": {"code": "preparing", "message": "wait"}}, headers={"Retry-After": "1"})
         return ok([{"broker": "YP"}])
 
     assert make(h).stocks.brokers_inventory("BBCA").data == [{"broker": "YP"}]
@@ -218,13 +218,13 @@ def test_network_error_retried_then_raised(monkeypatch):
     def h(req):
         raise httpx.ConnectError("boom")
 
-    with pytest.raises(ptb_sdk.ConnectionError):
+    with pytest.raises(ptb_sdk.PTBConnectionError):
         make(h, max_retries=1).account.get()
 
 
 def test_every_operation_has_a_method():
     c = make(lambda r: ok({}))
-    assert len(ptb_sdk.OPERATIONS) == 70
+    assert len(ptb_sdk._endpoints._OPERATIONS) == 70
     assert callable(c.compare) and callable(c.batch) and callable(c.indices.list)
 
 

@@ -53,5 +53,16 @@ class Response(Generic[T]):
     headers: Dict[str, str] = field(default_factory=dict)
 
     @property
+    def has_more(self) -> bool:
+        """``meta.has_more`` from the server; ``False`` when the field is missing."""
+        return self.meta.get("has_more") is True
+
+    @property
     def next_cursor(self) -> Optional[str]:
-        return self.meta.get("next_cursor") if self.meta.get("has_more", True) else None
+        """Cursor for the next page, or ``None`` when this is the last page.
+
+        A cursor is only returned when ``has_more`` is true *and* ``meta.next_cursor`` is a
+        non-empty string, so paging always stops when either field is missing.
+        """
+        cur = self.meta.get("next_cursor")
+        return cur if self.has_more and isinstance(cur, str) and cur else None

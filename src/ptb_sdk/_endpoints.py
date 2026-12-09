@@ -5,9 +5,9 @@ import sys
 from typing import TYPE_CHECKING, Any, AsyncIterator, Dict, Iterator, List, Optional
 
 if sys.version_info >= (3, 11):
-    from typing import Literal, TypedDict
+    from typing import Literal, Required, TypedDict
 else:  # pragma: no cover
-    from typing_extensions import Literal, TypedDict
+    from typing_extensions import Literal, Required, TypedDict
 
 from ._response import Response
 
@@ -992,6 +992,47 @@ class PicksStatsDataStats(TypedDict, total=False):
     avg_pnl: float  # gain_pnl ÷ jumlah pick yang punya return (%)
 
 
+class RequestItem(TypedDict, total=False):
+    """One sub-request of ``batch`` / ``quota.estimate``."""
+
+    id: str  # your own label, echoed back in the result
+    path: Required[str]  # endpoint path without /v1, e.g. "/stocks/BBCA/quote"
+    params: Dict[str, Any]  # query parameters of that endpoint
+
+
+class QuotaEstimateRequest(TypedDict):
+    items: List[RequestItem]
+
+
+class BatchRequest(TypedDict, total=False):
+    items: Required[List[RequestItem]]
+    max_credits: int  # refuse the batch if the estimated maximum exceeds this
+
+
+class BatchItemError(TypedDict, total=False):
+    code: str
+    message: str
+    docs_url: str
+
+
+class BatchResult(TypedDict, total=False):
+    """One item of ``BatchData.results``; ``data`` has the shape of the endpoint called."""
+
+    id: str
+    status: int  # HTTP status of this item
+    credits_charged: int
+    data: Any
+    meta: Dict[str, Any]
+    error: BatchItemError
+
+
+class BatchData(TypedDict, total=False):
+    """``POST /batch`` answers without a ``data`` envelope; the SDK exposes the rest here."""
+
+    status: int
+    results: List[BatchResult]
+
+
 class AccountAPI:
     """Endpoints under ``/account``."""
 
@@ -1034,7 +1075,7 @@ class QuotaAPI:
     def __init__(self, transport: SyncTransport) -> None:
         self._t = transport
 
-    def estimate(self, body: Dict[str, Any], *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[QuotaEstimateData]:
+    def estimate(self, body: QuotaEstimateRequest, *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[QuotaEstimateData]:
         """POST /quota/estimate — Perkiraan biaya sebelum menarik data
 
         **Kredit:** 0 kredit (tetap kena rate limit)
@@ -1613,7 +1654,7 @@ class RootAPI:
         params: Dict[str, Any] = {"symbols": symbols, "days": days, "fields": fields}
         return self._t.request("GET", "/compare", params, if_none_match=if_none_match)
 
-    def batch(self, body: Dict[str, Any], *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[Dict[str, Any]]:
+    def batch(self, body: BatchRequest, *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[BatchData]:
         """POST /batch — Banyak request dalam satu panggilan
 
         Biaya = jumlah biaya tiap item; batch sendiri gratis. Item hari ini untuk data Order Flow memakai aturan 5 kredit per 1.000 trade. Kredit ditahan sebesar perkiraan maksimal, item gagal 0 kredit, sisa dikembalikan. Batas item: prepaid 10, Dev 25, Pro 50, Business 100.
@@ -1811,7 +1852,7 @@ class AsyncQuotaAPI:
     def __init__(self, transport: AsyncTransport) -> None:
         self._t = transport
 
-    async def estimate(self, body: Dict[str, Any], *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[QuotaEstimateData]:
+    async def estimate(self, body: QuotaEstimateRequest, *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[QuotaEstimateData]:
         """POST /quota/estimate — Perkiraan biaya sebelum menarik data
 
         **Kredit:** 0 kredit (tetap kena rate limit)
@@ -2405,7 +2446,7 @@ class AsyncRootAPI:
         params: Dict[str, Any] = {"symbols": symbols, "days": days, "fields": fields}
         return await self._t.request("GET", "/compare", params, if_none_match=if_none_match)
 
-    async def batch(self, body: Dict[str, Any], *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[Dict[str, Any]]:
+    async def batch(self, body: BatchRequest, *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[BatchData]:
         """POST /batch — Banyak request dalam satu panggilan
 
         Biaya = jumlah biaya tiap item; batch sendiri gratis. Item hari ini untuk data Order Flow memakai aturan 5 kredit per 1.000 trade. Kredit ditahan sebesar perkiraan maksimal, item gagal 0 kredit, sisa dikembalikan. Batas item: prepaid 10, Dev 25, Pro 50, Business 100.
@@ -2598,5 +2639,5 @@ class _AsyncEndpoints:
         self.batch = self._root.batch
 
 
-#: Every REST operation -> SDK method (``namespace.method``)
-OPERATIONS: Dict[str, str] = {"GET /account": "account.get", "GET /account/balance": "account.balance", "GET /account/usage": "account.usage", "POST /quota/estimate": "quota.estimate", "GET /me/watchlist": "me.watchlist", "GET /reference/stocks": "reference.stocks", "GET /reference/brokers": "reference.brokers", "GET /reference/indices": "reference.indices", "GET /reference/sectors": "reference.sectors", "GET /reference/calendar": "reference.calendar", "GET /market/eod": "market.eod", "GET /market/most-active": "market.most_active", "GET /market/movers": "market.movers", "GET /market/bubbles": "market.bubbles", "GET /market/net-flow": "market.net_flow", "GET /market/foreign-flow": "market.foreign_flow", "GET /market/foreign-flow/stocks": "market.foreign_flow_stocks", "GET /market/flow": "market.flow", "GET /market/action": "market.action", "GET /market/premarket-auction": "market.premarket_auction", "GET /market/scripless": "market.scripless", "GET /market/scripless/top": "market.scripless_top", "GET /indices": "indices.list", "GET /indices/{code}": "indices.get", "GET /indices/activity": "indices.activity", "GET /indices/ihsg/flow": "indices.ihsg_flow", "GET /indices/ihsg/contributors": "indices.ihsg_contributors", "GET /indices/ihsg/sectors": "indices.ihsg_sectors", "GET /indices/ihsg/sectors/rotation": "indices.ihsg_sectors_rotation", "GET /indices/ihsg/clusters": "indices.ihsg_clusters", "GET /indices/ptb": "indices.ptb", "GET /indices/ptb/history": "indices.ptb_history", "GET /stocks/{symbol}/profile": "stocks.profile", "GET /stocks/{symbol}/quote": "stocks.quote", "GET /stocks/{symbol}/ohlcv": "stocks.ohlcv", "GET /stocks/{symbol}/corporate-actions": "stocks.corporate_actions", "GET /stocks/{symbol}/foreign-flow": "stocks.foreign_flow", "GET /stocks/{symbol}/scripless": "stocks.scripless", "GET /stocks/{symbol}/technical": "stocks.technical", "GET /stocks/{symbol}/performance": "stocks.performance", "GET /compare": "compare", "GET /stocks/{symbol}/orderbook": "stocks.orderbook", "GET /stocks/{symbol}/orderflow": "stocks.orderflow", "GET /stocks/{symbol}/trades": "stocks.trades", "GET /stocks/{symbol}/trades/summary": "stocks.trades_summary", "GET /stocks/{symbol}/flow-summary": "stocks.flow_summary", "GET /stocks/{symbol}/pressure": "stocks.pressure", "GET /stocks/{symbol}/big-trades": "stocks.big_trades", "GET /stocks/{symbol}/book-events": "stocks.book_events", "GET /stocks/{symbol}/volume-profile": "stocks.volume_profile", "GET /stocks/{symbol}/auction": "stocks.auction", "GET /stocks/{symbol}/heatmap": "stocks.heatmap", "GET /stocks/{symbol}/brokers/summary": "stocks.brokers_summary", "GET /stocks/{symbol}/brokers/net-position": "stocks.brokers_net_position", "GET /stocks/{symbol}/brokers/flow": "stocks.brokers_flow", "GET /stocks/{symbol}/brokers/inventory": "stocks.brokers_inventory", "GET /stocks/{symbol}/brokers/quadrant": "stocks.brokers_quadrant", "GET /brokers/foreign": "brokers.foreign", "GET /brokers/top": "brokers.top", "GET /brokers/{code}/activity": "brokers.activity", "GET /brokers/{code}/stalker": "brokers.stalker", "GET /brokers/{code}/quadrant": "brokers.quadrant", "GET /radar/market": "radar.market", "GET /radar/anomaly": "radar.anomaly", "GET /rankings/trade-flow": "rankings.trade_flow", "GET /radar/technical": "radar.technical", "GET /picks/today": "picks.today", "GET /picks/history": "picks.history", "GET /picks/stats": "picks.stats", "POST /batch": "batch"}
+#: Every REST operation -> SDK method (``namespace.method``). Private; used by tests and tooling.
+_OPERATIONS: Dict[str, str] = {"GET /account": "account.get", "GET /account/balance": "account.balance", "GET /account/usage": "account.usage", "POST /quota/estimate": "quota.estimate", "GET /me/watchlist": "me.watchlist", "GET /reference/stocks": "reference.stocks", "GET /reference/brokers": "reference.brokers", "GET /reference/indices": "reference.indices", "GET /reference/sectors": "reference.sectors", "GET /reference/calendar": "reference.calendar", "GET /market/eod": "market.eod", "GET /market/most-active": "market.most_active", "GET /market/movers": "market.movers", "GET /market/bubbles": "market.bubbles", "GET /market/net-flow": "market.net_flow", "GET /market/foreign-flow": "market.foreign_flow", "GET /market/foreign-flow/stocks": "market.foreign_flow_stocks", "GET /market/flow": "market.flow", "GET /market/action": "market.action", "GET /market/premarket-auction": "market.premarket_auction", "GET /market/scripless": "market.scripless", "GET /market/scripless/top": "market.scripless_top", "GET /indices": "indices.list", "GET /indices/{code}": "indices.get", "GET /indices/activity": "indices.activity", "GET /indices/ihsg/flow": "indices.ihsg_flow", "GET /indices/ihsg/contributors": "indices.ihsg_contributors", "GET /indices/ihsg/sectors": "indices.ihsg_sectors", "GET /indices/ihsg/sectors/rotation": "indices.ihsg_sectors_rotation", "GET /indices/ihsg/clusters": "indices.ihsg_clusters", "GET /indices/ptb": "indices.ptb", "GET /indices/ptb/history": "indices.ptb_history", "GET /stocks/{symbol}/profile": "stocks.profile", "GET /stocks/{symbol}/quote": "stocks.quote", "GET /stocks/{symbol}/ohlcv": "stocks.ohlcv", "GET /stocks/{symbol}/corporate-actions": "stocks.corporate_actions", "GET /stocks/{symbol}/foreign-flow": "stocks.foreign_flow", "GET /stocks/{symbol}/scripless": "stocks.scripless", "GET /stocks/{symbol}/technical": "stocks.technical", "GET /stocks/{symbol}/performance": "stocks.performance", "GET /compare": "compare", "GET /stocks/{symbol}/orderbook": "stocks.orderbook", "GET /stocks/{symbol}/orderflow": "stocks.orderflow", "GET /stocks/{symbol}/trades": "stocks.trades", "GET /stocks/{symbol}/trades/summary": "stocks.trades_summary", "GET /stocks/{symbol}/flow-summary": "stocks.flow_summary", "GET /stocks/{symbol}/pressure": "stocks.pressure", "GET /stocks/{symbol}/big-trades": "stocks.big_trades", "GET /stocks/{symbol}/book-events": "stocks.book_events", "GET /stocks/{symbol}/volume-profile": "stocks.volume_profile", "GET /stocks/{symbol}/auction": "stocks.auction", "GET /stocks/{symbol}/heatmap": "stocks.heatmap", "GET /stocks/{symbol}/brokers/summary": "stocks.brokers_summary", "GET /stocks/{symbol}/brokers/net-position": "stocks.brokers_net_position", "GET /stocks/{symbol}/brokers/flow": "stocks.brokers_flow", "GET /stocks/{symbol}/brokers/inventory": "stocks.brokers_inventory", "GET /stocks/{symbol}/brokers/quadrant": "stocks.brokers_quadrant", "GET /brokers/foreign": "brokers.foreign", "GET /brokers/top": "brokers.top", "GET /brokers/{code}/activity": "brokers.activity", "GET /brokers/{code}/stalker": "brokers.stalker", "GET /brokers/{code}/quadrant": "brokers.quadrant", "GET /radar/market": "radar.market", "GET /radar/anomaly": "radar.anomaly", "GET /rankings/trade-flow": "rankings.trade_flow", "GET /radar/technical": "radar.technical", "GET /picks/today": "picks.today", "GET /picks/history": "picks.history", "GET /picks/stats": "picks.stats", "POST /batch": "batch"}
