@@ -1,0 +1,150 @@
+**Bahasa / Language:** [Indonesia](README.md) · [English](README.en.md) · [繁體中文（香港）](README.zh-hk.md) · [简体中文](README.zh-cn.md) · [한국어](README.ko.md) · [日本語](README.ja.md)
+
+# PTB SDK for Python
+
+[![PyPI](https://img.shields.io/pypi/v/ptb-sdk)](https://pypi.org/project/ptb-sdk/) [![Python](https://img.shields.io/pypi/pyversions/ptb-sdk)](https://pypi.org/project/ptb-sdk/) [![CI](https://github.com/ealfarozi/ptb-sdk-python/actions/workflows/ci.yml/badge.svg)](https://github.com/ealfarozi/ptb-sdk-python/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+Official Python SDK for the **PTB Public API**: Indonesia Stock Exchange data & analytics (REST + WebSocket).
+
+Docs: https://developers.papertobillion.com
+
+---
+
+### Install
+
+```bash
+pip install ptb-sdk            # REST only
+pip install 'ptb-sdk[stream]'  # + WebSocket (Stream)
+```
+
+Python 3.10+. Dependency: `httpx`; `websockets` only via the `[stream]` extra. Without that extra, `from ptb_sdk import Stream` raises an `ImportError` containing the install command.
+
+### Quickstart
+
+Create an API key at **developers.papertobillion.com → API Keys**, then keep it in the environment. Never write the key in code.
+
+```bash
+export PTB_API_KEY=ptbk_live_...
+```
+
+```python
+from ptb_sdk import PTB
+
+ptb = PTB()  # reads PTB_API_KEY
+q = ptb.stocks.quote("BBCA")
+print(q.data["last"])
+print(q.billing.credits_charged, q.billing.balance_after)  # billing block
+print(q.billing.header_charged, q.billing.header_remaining)  # X-PTB-Credits-* headers
+```
+
+The key can also be passed directly: `PTB(api_key=os.environ["OTHER_KEY"])`.
+
+### All endpoints
+
+Every `/v1` endpoint has a typed method, grouped by path prefix:
+
+| Path | Method |
+|---|---|
+| `GET /stocks/{symbol}/trades` | `ptb.stocks.trades("BBCA", date=...)` |
+| `GET /stocks/{symbol}/brokers/summary` | `ptb.stocks.brokers_summary("BBCA", ...)` |
+| `GET /market/net-flow` | `ptb.market.net_flow(...)` |
+| `GET /indices/{code}` | `ptb.indices.get("IHSG", interval="1d")` |
+| `GET /compare` | `ptb.compare(symbols="BBCA,BBRI")` |
+| `POST /batch` | `ptb.batch({"items": [...]})` |
+| `POST /quota/estimate` | `ptb.quota.estimate({"items": [...]})` |
+
+There are 70 operations. The `from` parameter is spelled `from_`. The `data` of each response has its own `TypedDict`, so editors can complete column names. The `batch` and `quota.estimate` bodies are typed `BatchRequest` / `QuotaEstimateRequest` (items: `RequestItem` with `path`, optional `id` and `params`); the `batch` result is typed `BatchData` (`status`, `results: List[BatchResult]`).
+
+Dates and times are always ISO 8601 strings (`"2026-11-26"`, `"2026-12-02T15:37:00+07:00"`), in both parameters and responses. This is a permanent decision: the SDK will not convert them to `datetime`.
+
+### Paging
+
+List endpoints return at most 1,000 rows per page. The `*_iter` methods follow `meta.next_cursor` until exhausted, with the same filters. The cost is 1 credit per page, except for today's session trade data (`trades`, `trades/summary`, `orderflow`, `big-trades`, `volume-profile`, `auction`, `flow-summary`, `pressure`): billed 5 credits per 1,000 not-yet-paid trades (minimum 5 per request), and already-paid trades are shared per account + symbol + day.
+
+```python
+for t in ptb.stocks.trades_iter("BBCA", date="2026-11-26", fields="time,price,lots,side"):
+    ...
+```
+
+For manual paging, send `cursor=r.next_cursor`. `r.has_more` is `True` only when the server sends `meta.has_more: true`; `r.next_cursor` is `None` when `has_more` is missing/false or the cursor is empty, so paging always stops.
+
+### Credits, ETag, and 304
+
+- `r.billing`: `credits_charged`, `balance_after`, `free`, `rule`, plus the headers `header_charged`/`header_remaining`.
+- `r.rate_limit`: `limit`, `remaining`, `reset`.
+- Send `if_none_match=r.etag`. If the data has not changed, the server replies 304: `r.not_modified` is `True`, `r.data` is `None`, and no credits are charged.
+
+### Retry and idempotency
+
+- Status 429, 5xx (including 503 `preparing` while data is being prepared), and network errors are retried automatically (`max_retries=3`) with exponential backoff + jitter. If the server sends `Retry-After`, the SDK waits that long, but no longer than `backoff_max` (default 30 seconds). HTTP 202 ("not ready yet") responses are retried the same way.
+- Every `POST` automatically carries an `Idempotency-Key`, and the same key is reused on every retry so you are not billed twice. You can set it yourself: `ptb.batch(body, idempotency_key="...")`.
+
+### Errors
+
+All errors derive from `ptb_sdk.PTBError`. API errors (`APIError`) have `status`, `code`, `message`, `docs_url`, `request_id`, and `retry_after`.
+
+| Code | HTTP | Class |
+|---|---|---|
+| `invalid_params` | 400 | `InvalidParamsError` |
+| `range_too_large` | 400 | `RangeTooLargeError` (subclass of `InvalidParamsError`) |
+| `unauthorized` | 401 | `UnauthorizedError` |
+| `insufficient_credits` | 402 | `InsufficientCreditsError` |
+| `symbol_not_found` | 404 | `SymbolNotFoundError` (subclass of `NotFoundError`) |
+| `rate_limited` | 429 | `RateLimitedError` |
+| `preparing` | 503 | `DataPreparingError` |
+| 5xx | 5xx | `ServerError` |
+| network / timeout | – | `PTBConnectionError` |
+
+### WebSocket
+
+```python
+import asyncio
+from ptb_sdk import Stream
+
+
+async def main():
+    async with Stream() as s:
+        await s.subscribe("trades", ["BBCA", "BBRI"])
+        await s.subscribe("trades", ["TLKM"], backlog=1000)  # initial data: only the last 1,000 trades
+        await s.subscribe("orderflow", ["BBCA"], tf="1m")
+        async for msg in s:
+            if msg["type"] == "event":
+                print(msg["symbol"], msg["seq"], msg["data"])
+
+
+asyncio.run(main())
+```
+
+If the connection drops, the SDK reconnects with backoff and then `subscribe`s again to every channel. Only the `trades` channel is `resume`d from the last `seq` per symbol (resent trades cost 5 credits per 1,000); other channels are simply re-subscribed and continue from live data. Channel rates are listed in `spec/asyncapi.json`; for example `picks` costs 1 credit per minute (one subscription, no `symbols`) and `bookevents` 5 credits per second per symbol, with no initial data and no resume. `ping` is sent while the connection is idle. `{"type":"error"}` messages (for example `insufficient_credits`) are passed to the loop. Use `raise_errors=True` if you want those errors raised as `StreamError`. Available channels are in the `ptb_sdk.CHANNELS` tuple: `trades`, `orderflow`, `orderbook`, `heatmap`, `bigtrades`, `bookevents`, `quote`, `index`, `market`, `picks`. `s.last_seq` (last seq per `(channel, symbol)`) and `s.connects` are read-only; use `s.resume(...)` to change the resume point.
+
+### Async and more
+
+- `AsyncPTB` has the same methods as `PTB`, called with `await` (`async for` for `*_iter`).
+- Close the client with `ptb.close()` / `await aptb.aclose()` (the Python convention, as in `httpx`), or use `with PTB() as ptb:` / `async with AsyncPTB() as ptb:`. `Stream` is closed with `await s.close()` or `async with`.
+- `ptb.raw("GET", "/market/eod", {"date": "2026-11-26"})` returns the raw response (no parsing and no retry).
+- `ptb.request("GET", "/path-baru")` calls an endpoint that is not in the SDK yet.
+- `PTB_BASE_URL` and `PTB_STREAM_URL` override the default URLs (useful for mocks).
+
+Upgrading from 0.2? See [CHANGELOG.md](CHANGELOG.md) for the 0.3.0 breaking changes.
+
+Full examples are in [`examples/`](examples).
+
+---
+
+## Development
+
+```bash
+python -m venv .venv && .venv/bin/pip install -e '.[dev,stream]'
+npx @stoplight/prism-cli@5.14.2 mock -p 4010 spec/openapi.json &   # mock server from the contract
+PTB_MOCK_URL=http://127.0.0.1:4010 .venv/bin/pytest
+.venv/bin/ruff check . && .venv/bin/mypy src
+python3 scripts/generate.py --lang python --out src/ptb_sdk/_endpoints.py   # after spec/ changes
+```
+
+`src/ptb_sdk/_endpoints.py` is generated from `spec/openapi.json`. CI fails if it is out of date.
+
+This SDK is a thin client only. It contains no PTB analytics logic. Market data is information, not investment advice.
+
+## License
+
+MIT
