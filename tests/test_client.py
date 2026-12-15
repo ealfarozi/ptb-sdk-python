@@ -131,6 +131,9 @@ def test_preparing_503_exhausted_is_data_preparing(monkeypatch):
     "status,code,cls",
     [
         (400, "invalid_params", ptb_sdk.InvalidParamsError),
+        (400, "invalid_param", ptb_sdk.InvalidParamsError),
+        (403, "access_blocked", ptb_sdk.AccessBlockedError),
+        (409, "idempotency_in_progress", ptb_sdk.IdempotencyInProgressError),
         (400, "range_too_large", ptb_sdk.RangeTooLargeError),
         (401, "unauthorized", ptb_sdk.UnauthorizedError),
         (402, "insufficient_credits", ptb_sdk.InsufficientCreditsError),

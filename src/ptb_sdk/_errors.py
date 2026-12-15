@@ -63,6 +63,18 @@ class InsufficientCreditsError(APIError):
     code = "insufficient_credits"
 
 
+class AccessBlockedError(APIError):
+    """HTTP 403 ``access_blocked``: the key or account is blocked."""
+
+    code = "access_blocked"
+
+
+class IdempotencyInProgressError(APIError):
+    """HTTP 409 ``idempotency_in_progress``: a request with the same Idempotency-Key is still running."""
+
+    code = "idempotency_in_progress"
+
+
 class NotFoundError(APIError):
     code = "not_found"
 
@@ -101,11 +113,14 @@ class StreamError(PTBError):
 
 ERROR_CODES: Dict[str, Type[APIError]] = {
     "invalid_params": InvalidParamsError,
+    "invalid_param": InvalidParamsError,  # legacy singular spelling from older servers
     "range_too_large": RangeTooLargeError,
     "unauthorized": UnauthorizedError,
     "insufficient_credits": InsufficientCreditsError,
     "symbol_not_found": SymbolNotFoundError,
     "rate_limited": RateLimitedError,
+    "access_blocked": AccessBlockedError,
+    "idempotency_in_progress": IdempotencyInProgressError,
     "preparing": DataPreparingError,
 }
 

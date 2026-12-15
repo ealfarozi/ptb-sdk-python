@@ -7,8 +7,10 @@ from ._channels import CHANNELS, DEFAULT_STREAM_URL
 from ._client import DEFAULT_BASE_URL, PTB, AsyncPTB
 from ._endpoints import BatchData, BatchItemError, BatchRequest, BatchResult, QuotaEstimateRequest, RequestItem
 from ._errors import (
+    AccessBlockedError,
     APIError,
     DataPreparingError,
+    IdempotencyInProgressError,
     InsufficientCreditsError,
     InvalidParamsError,
     NotFoundError,
@@ -61,6 +63,8 @@ __all__ = [
     "RangeTooLargeError",
     "UnauthorizedError",
     "InsufficientCreditsError",
+    "AccessBlockedError",
+    "IdempotencyInProgressError",
     "NotFoundError",
     "SymbolNotFoundError",
     "RateLimitedError",
