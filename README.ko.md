@@ -53,9 +53,25 @@ key를 직접 전달할 수도 있습니다: `PTB(api_key=os.environ["KEY_LAIN"]
 | `POST /batch` | `ptb.batch({"items": [...]})` |
 | `POST /quota/estimate` | `ptb.quota.estimate({"items": [...]})` |
 
-총 70개 operation이 있습니다. `from` 파라미터는 `from_`로 씁니다. 각 응답의 `data`에는 고유한 `TypedDict`가 있어 에디터에서 컬럼 이름을 자동 완성할 수 있습니다. `batch`와 `quota.estimate`의 body 타입은 `BatchRequest` / `QuotaEstimateRequest`입니다(item: `path`와 선택적 `id`, `params`를 가진 `RequestItem`). `batch` 결과 타입은 `BatchData`(`status`, `results: List[BatchResult]`)입니다.
+총 86개 operation이 있습니다. `from` 파라미터는 `from_`로 씁니다. 각 응답의 `data`에는 고유한 `TypedDict`가 있어 에디터에서 컬럼 이름을 자동 완성할 수 있습니다. `batch`와 `quota.estimate`의 body 타입은 `BatchRequest` / `QuotaEstimateRequest`입니다(item: `path`와 선택적 `id`, `params`를 가진 `RequestItem`). `batch` 결과 타입은 `BatchData`(`status`, `results: List[BatchResult]`)입니다.
 
 날짜와 시간은 파라미터와 응답 모두에서 항상 ISO 8601 문자열입니다(`"2026-11-26"`, `"2026-12-02T15:37:00+07:00"`). 이는 영구적인 결정이며, SDK는 이를 `datetime`으로 변환하지 않습니다.
+
+### 회원 기능
+
+`ptb.me.*` 메서드는 API 키 소유 계정의 데이터(Watchlist, Alert Autopilot, 알림, 차트 퀴즈, Journal)를 읽고 변경합니다. 접근 규칙은 웹 및 MCP와 같습니다. Prime이 끝났고 토큰이 없는 계정은 갱신할 때까지 403을 받습니다. Journal과 퀴즈는 활성 Prime과 스태프 전용입니다. 히트당 1 Kredit이며 거부된 요청은 차감되지 않습니다. Alert Autopilot 알림은 건당 Play 토큰 2개가 차감되므로 생성·재개 시 `acceptCost: true`가 필요합니다.
+
+```python
+ptb.me.update_watchlist({"action": "add", "symbols": ["BBCA", "TLKM"]})
+ptb.me.alerts(symbol="BBCA")
+ptb.me.create_alert({"kind": "price", "symbol": "BBCA", "condition": "crossing_down", "price": 7000, "expiresDays": 7, "acceptCost": True})
+ptb.me.notifications(unread_only=True)
+ptb.me.journal("theses")  # 테시스 목록
+ptb.me.update_journal("theses/<id>", {"reason": "..."})  # "/" 허용, ".." 거부
+ptb.guide.get()  # 기능 가이드, 0 Kredit
+```
+
+Journal 경로에는 `/`를 넣을 수 있으며(예: `theses/<id>`, `daily/2026-12-16`) 이스케이프 없이 전송됩니다. 빈 세그먼트, `.`, `..`, 또는 영문자·숫자·`_`·`-`·`.` 이외의 문자는 요청 전에 `ValueError`로 거부됩니다. 그 밖의 새 엔드포인트: `screener.brokers`, `reference.extreme_results`.
 
 ### 페이징
 

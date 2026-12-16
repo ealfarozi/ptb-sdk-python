@@ -56,9 +56,25 @@ Setiap endpoint `/v1` punya method bertipe, dikelompokkan per awalan path:
 | `POST /batch` | `ptb.batch({"items": [...]})` |
 | `POST /quota/estimate` | `ptb.quota.estimate({"items": [...]})` |
 
-Ada 70 operasi. Parameter `from` ditulis `from_`. Bentuk `data` tiap respons punya `TypedDict` sendiri, jadi editor bisa melengkapi nama kolom. Body `batch` dan `quota.estimate` bertipe `BatchRequest` / `QuotaEstimateRequest` (item: `RequestItem` dengan `path`, opsional `id` dan `params`); hasil `batch` bertipe `BatchData` (`status`, `results: List[BatchResult]`).
+Ada 86 operasi. Parameter `from` ditulis `from_`. Bentuk `data` tiap respons punya `TypedDict` sendiri, jadi editor bisa melengkapi nama kolom. Body `batch` dan `quota.estimate` bertipe `BatchRequest` / `QuotaEstimateRequest` (item: `RequestItem` dengan `path`, opsional `id` dan `params`); hasil `batch` bertipe `BatchData` (`status`, `results: List[BatchResult]`).
 
 Tanggal dan waktu selalu string ISO 8601 (`"2026-11-26"`, `"2026-12-02T15:37:00+07:00"`), baik di parameter maupun di respons. Ini keputusan permanen: SDK tidak akan mengubahnya menjadi `datetime`.
+
+### Fitur member
+
+Method `ptb.me.*` membaca dan mengubah data milik akun pemilik API key (Watchlist, Alert Autopilot, notifikasi, kuis chart, Jurnal), dengan aturan akses yang sama seperti web dan MCP. Akun yang Prime-nya berakhir dan tidak punya token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. Biaya 1 Kredit per hit; permintaan yang ditolak tidak dipotong. Setiap notifikasi Alert Autopilot memotong 2 token Play, jadi `acceptCost: true` wajib saat membuat atau mengaktifkan lagi.
+
+```python
+ptb.me.update_watchlist({"action": "add", "symbols": ["BBCA", "TLKM"]})
+ptb.me.alerts(symbol="BBCA")
+ptb.me.create_alert({"kind": "price", "symbol": "BBCA", "condition": "crossing_down", "price": 7000, "expiresDays": 7, "acceptCost": True})
+ptb.me.notifications(unread_only=True)
+ptb.me.journal("theses")  # daftar tesis
+ptb.me.update_journal("theses/<id>", {"reason": "..."})  # "/" boleh, ".." ditolak
+ptb.guide.get()  # panduan fitur, 0 Kredit
+```
+
+Path jurnal boleh berisi `/` (mis. `theses/<id>`, `daily/2026-12-16`) dan dikirim tanpa di-escape. Segmen kosong, `.`, `..`, atau karakter selain huruf, angka, `_`, `-`, `.` ditolak dengan `ValueError` sebelum request dikirim. Endpoint baru lain: `screener.brokers`, `reference.extreme_results`.
 
 ### Paging
 
@@ -159,7 +175,7 @@ print(q.data["last"], q.billing.credits_charged, q.billing.balance_after)
 
 ### Features
 
-- **Every `/v1` endpoint** as a typed method, grouped by path prefix (`ptb.stocks.*`, `ptb.market.*`, `ptb.indices.*`, ...). 70 operations. `from` is spelled `from_`. `batch` / `quota.estimate` bodies are typed (`BatchRequest`, `QuotaEstimateRequest`, `RequestItem`); `batch` returns `Response[BatchData]`.
+- **Every `/v1` endpoint** as a typed method, grouped by path prefix (`ptb.stocks.*`, `ptb.market.*`, `ptb.indices.*`, ...). 86 operations. `from` is spelled `from_`. `batch` / `quota.estimate` bodies are typed (`BatchRequest`, `QuotaEstimateRequest`, `RequestItem`); `batch` returns `Response[BatchData]`.
 - **Dates** are always ISO 8601 strings, in parameters and responses. This is permanent; the SDK will not convert them to `datetime`.
 - **Paging:** `*_iter` methods follow `meta.next_cursor` only while `meta.has_more` is true (`r.has_more`; missing means `False`) (1,000 rows and 1 Kredit per page) with the same filters. Exception: today's trade data (`trades`, `trades/summary`, `orderflow`, `big-trades`, `volume-profile`, `auction`, `flow-summary`, `pressure`) is billed 5 Kredit per 1,000 not-yet-paid trades (minimum 5 per request), shared per account + symbol + day.
 - **Credits:** `r.billing` exposes the `billing` block and the `X-PTB-Credits-Charged/Remaining` headers. `r.rate_limit` exposes the `RateLimit-*` headers.
@@ -174,6 +190,22 @@ print(q.data["last"], q.billing.credits_charged, q.billing.balance_after)
 Upgrading from 0.2? See [CHANGELOG.md](CHANGELOG.md) for the 0.3.0 breaking changes.
 
 See [`examples/`](examples).
+
+### Member features
+
+`ptb.me.*` methods read and change the data of the account that owns the API key (Watchlist, Alert Autopilot, notifications, chart quiz, Journal), with the same access rules as the web app and MCP. An account whose Prime ended and that has no tokens gets 403 until renewed; Journal and quiz are for active Prime and staff only. 1 Kredit per hit; refused requests are not charged. Every Alert Autopilot notification costs 2 Play tokens, so `acceptCost: true` is required to create or resume one.
+
+```python
+ptb.me.update_watchlist({"action": "add", "symbols": ["BBCA", "TLKM"]})
+ptb.me.alerts(symbol="BBCA")
+ptb.me.create_alert({"kind": "price", "symbol": "BBCA", "condition": "crossing_down", "price": 7000, "expiresDays": 7, "acceptCost": True})
+ptb.me.notifications(unread_only=True)
+ptb.me.journal("theses")  # list theses
+ptb.me.update_journal("theses/<id>", {"reason": "..."})  # "/" allowed, ".." rejected
+ptb.guide.get()  # feature guide, 0 Kredit
+```
+
+A journal path may contain `/` (e.g. `theses/<id>`, `daily/2026-12-16`) and is sent unescaped. Empty, `.` and `..` segments, or characters other than letters, digits, `_`, `-`, `.`, are rejected with `ValueError` before any request. Other new endpoints: `screener.brokers`, `reference.extreme_results`.
 
 ---
 

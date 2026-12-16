@@ -53,9 +53,25 @@ print(q.billing.header_charged, q.billing.header_remaining)  # X-PTB-Credits-* h
 | `POST /batch` | `ptb.batch({"items": [...]})` |
 | `POST /quota/estimate` | `ptb.quota.estimate({"items": [...]})` |
 
-共有 70 個操作。參數 `from` 寫作 `from_`。每個回應的 `data` 都有自己的 `TypedDict`，編輯器可自動補全欄位名稱。`batch` 及 `quota.estimate` 的 body 型別為 `BatchRequest` / `QuotaEstimateRequest`（item：`RequestItem`，含 `path`，可選 `id` 及 `params`）；`batch` 的結果型別為 `BatchData`（`status`、`results: List[BatchResult]`）。
+共有 86 個操作。參數 `from` 寫作 `from_`。每個回應的 `data` 都有自己的 `TypedDict`，編輯器可自動補全欄位名稱。`batch` 及 `quota.estimate` 的 body 型別為 `BatchRequest` / `QuotaEstimateRequest`（item：`RequestItem`，含 `path`，可選 `id` 及 `params`）；`batch` 的結果型別為 `BatchData`（`status`、`results: List[BatchResult]`）。
 
 日期和時間一律是 ISO 8601 字串（`"2026-11-26"`、`"2026-12-02T15:37:00+07:00"`），參數和回應皆然。這是永久決定：SDK 不會把它們轉換成 `datetime`。
+
+### 會員功能
+
+`ptb.me.*` 方法讀取及修改 API 密鑰所屬帳戶的資料（Watchlist、Alert Autopilot、通知、圖表測驗、Journal），存取規則與網頁版及 MCP 相同。Prime 已到期且沒有代幣的帳戶在續期前會收到 403；Journal 及測驗只限有效 Prime 會員及員工。每次呼叫 1 Kredit，被拒絕的請求不扣費。每則 Alert Autopilot 通知扣 2 個 Play 代幣，因此建立或恢復時必須傳 `acceptCost: true`。
+
+```python
+ptb.me.update_watchlist({"action": "add", "symbols": ["BBCA", "TLKM"]})
+ptb.me.alerts(symbol="BBCA")
+ptb.me.create_alert({"kind": "price", "symbol": "BBCA", "condition": "crossing_down", "price": 7000, "expiresDays": 7, "acceptCost": True})
+ptb.me.notifications(unread_only=True)
+ptb.me.journal("theses")  # 論點列表
+ptb.me.update_journal("theses/<id>", {"reason": "..."})  # 容許 "/"，拒絕 ".."
+ptb.guide.get()  # 功能指南，0 Kredit
+```
+
+Journal 路徑可以包含 `/`（例如 `theses/<id>`、`daily/2026-12-16`），傳送時不轉義。空段、`.`、`..`，或字母、數字、`_`、`-`、`.` 以外的字元會在發出請求前以 `ValueError` 拒絕。其他新端點：`screener.brokers`、`reference.extreme_results`。
 
 ### 分頁
 

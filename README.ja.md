@@ -53,9 +53,25 @@ key を直接渡すこともできます：`PTB(api_key=os.environ["KEY_LAIN"])`
 | `POST /batch` | `ptb.batch({"items": [...]})` |
 | `POST /quota/estimate` | `ptb.quota.estimate({"items": [...]})` |
 
-operation は全部で 70 個です。`from` パラメータは `from_` と書きます。各レスポンスの `data` には専用の `TypedDict` があるため、エディタでカラム名を補完できます。`batch` と `quota.estimate` の body の型は `BatchRequest` / `QuotaEstimateRequest`（item：`path` と任意の `id`、`params` を持つ `RequestItem`）、`batch` の結果の型は `BatchData`（`status`、`results: List[BatchResult]`）です。
+operation は全部で 86 個です。`from` パラメータは `from_` と書きます。各レスポンスの `data` には専用の `TypedDict` があるため、エディタでカラム名を補完できます。`batch` と `quota.estimate` の body の型は `BatchRequest` / `QuotaEstimateRequest`（item：`path` と任意の `id`、`params` を持つ `RequestItem`）、`batch` の結果の型は `BatchData`（`status`、`results: List[BatchResult]`）です。
 
 日付と時刻は、パラメータでもレスポンスでも常に ISO 8601 文字列です（`"2026-11-26"`、`"2026-12-02T15:37:00+07:00"`）。これは恒久的な決定で、SDK がこれらを `datetime` に変換することはありません。
+
+### メンバー機能
+
+`ptb.me.*` メソッドは API キー所有者のアカウントのデータ（Watchlist、Alert Autopilot、通知、チャートクイズ、Journal）を読み書きします。アクセスルールは Web と MCP と同じです。Prime が終了しトークンのないアカウントは更新まで 403 になります。Journal とクイズは有効な Prime とスタッフのみ。1 ヒット 1 Kredit、拒否されたリクエストは課金されません。Alert Autopilot の通知は 1 件ごとに Play トークン 2 枚を消費するため、作成・再開時は `acceptCost: true` が必須です。
+
+```python
+ptb.me.update_watchlist({"action": "add", "symbols": ["BBCA", "TLKM"]})
+ptb.me.alerts(symbol="BBCA")
+ptb.me.create_alert({"kind": "price", "symbol": "BBCA", "condition": "crossing_down", "price": 7000, "expiresDays": 7, "acceptCost": True})
+ptb.me.notifications(unread_only=True)
+ptb.me.journal("theses")  # テーシス一覧
+ptb.me.update_journal("theses/<id>", {"reason": "..."})  # "/" 可、".." は拒否
+ptb.guide.get()  # 機能ガイド、0 Kredit
+```
+
+Journal のパスには `/` を含められ（例: `theses/<id>`、`daily/2026-12-16`）、エスケープせずに送信されます。空、`.`、`..` のセグメントや、英数字・`_`・`-`・`.` 以外の文字はリクエスト前に `ValueError` で拒否されます。その他の新エンドポイント: `screener.brokers`、`reference.extreme_results`。
 
 ### ページング
 

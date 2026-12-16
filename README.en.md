@@ -53,9 +53,25 @@ Every `/v1` endpoint has a typed method, grouped by path prefix:
 | `POST /batch` | `ptb.batch({"items": [...]})` |
 | `POST /quota/estimate` | `ptb.quota.estimate({"items": [...]})` |
 
-There are 70 operations. The `from` parameter is spelled `from_`. The `data` of each response has its own `TypedDict`, so editors can complete column names. The `batch` and `quota.estimate` bodies are typed `BatchRequest` / `QuotaEstimateRequest` (items: `RequestItem` with `path`, optional `id` and `params`); the `batch` result is typed `BatchData` (`status`, `results: List[BatchResult]`).
+There are 86 operations. The `from` parameter is spelled `from_`. The `data` of each response has its own `TypedDict`, so editors can complete column names. The `batch` and `quota.estimate` bodies are typed `BatchRequest` / `QuotaEstimateRequest` (items: `RequestItem` with `path`, optional `id` and `params`); the `batch` result is typed `BatchData` (`status`, `results: List[BatchResult]`).
 
 Dates and times are always ISO 8601 strings (`"2026-11-26"`, `"2026-12-02T15:37:00+07:00"`), in both parameters and responses. This is a permanent decision: the SDK will not convert them to `datetime`.
+
+### Member features
+
+`ptb.me.*` methods read and change the data of the account that owns the API key (Watchlist, Alert Autopilot, notifications, chart quiz, Journal), with the same access rules as the web app and MCP. An account whose Prime ended and that has no tokens gets 403 until renewed; Journal and quiz are for active Prime and staff only. 1 Kredit per hit; refused requests are not charged. Every Alert Autopilot notification costs 2 Play tokens, so `acceptCost: true` is required to create or resume one.
+
+```python
+ptb.me.update_watchlist({"action": "add", "symbols": ["BBCA", "TLKM"]})
+ptb.me.alerts(symbol="BBCA")
+ptb.me.create_alert({"kind": "price", "symbol": "BBCA", "condition": "crossing_down", "price": 7000, "expiresDays": 7, "acceptCost": True})
+ptb.me.notifications(unread_only=True)
+ptb.me.journal("theses")  # list theses
+ptb.me.update_journal("theses/<id>", {"reason": "..."})  # "/" allowed, ".." rejected
+ptb.guide.get()  # feature guide, 0 Kredit
+```
+
+A journal path may contain `/` (e.g. `theses/<id>`, `daily/2026-12-16`) and is sent unescaped. Empty, `.` and `..` segments, or characters other than letters, digits, `_`, `-`, `.`, are rejected with `ValueError` before any request. Other new endpoints: `screener.brokers`, `reference.extreme_results`.
 
 ### Paging
 
