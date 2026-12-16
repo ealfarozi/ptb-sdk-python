@@ -5,6 +5,7 @@ then:                PTB_MOCK_URL=http://127.0.0.1:4010 pytest
 """
 
 import json
+import keyword
 import os
 import pathlib
 
@@ -35,13 +36,18 @@ def _resolve(client, dotted):
 def test_endpoint_against_mock(method, path, op):
     c = ptb_sdk.PTB("ptbk_test_dummy", base_url=MOCK, max_retries=0)
     fn = _resolve(c, ptb_sdk._endpoints._OPERATIONS[f"{method} {path}"])
-    args = [p["schema"].get("example", "BBCA") for p in op["parameters"] if p["in"] == "path"]
-    kw = {p["name"]: p["schema"].get("example", "BBCA,BBRI") for p in op["parameters"] if p["in"] == "query" and p.get("required")}
+    # The mock cannot match "/" inside a path parameter (journal "theses/<id>").
+    args = [str(p["schema"].get("example", "BBCA")).split("/")[0] for p in op["parameters"] if p["in"] == "path"]
+    kw = {
+        p["name"] + ("_" if keyword.iskeyword(p["name"]) else ""): p["schema"].get("example", "BBCA,BBRI")
+        for p in op["parameters"]
+        if p["in"] == "query" and p.get("required")
+    }
     if "requestBody" in op:
         args.append(op["requestBody"]["content"]["application/json"].get("example", {}))
     res = fn(*args, **kw)
     assert res.status == 200
-    assert res.data is not None
+    assert res.data is not None or method == "DELETE"  # DELETE /me/alerts/{id} answers data: null
     # /quota/estimate is free and carries no billing block; the credit header is always present.
     assert res.billing.charged is not None
     assert res.billing.header_charged is not None

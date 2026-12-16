@@ -9,6 +9,7 @@ if sys.version_info >= (3, 11):
 else:  # pragma: no cover
     from typing_extensions import Literal, Required, TypedDict
 
+from ._paths import _wildcard_path
 from ._response import Response
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -60,6 +61,191 @@ class QuotaEstimateDataItemsItem(TypedDict, total=False):
 class MeWatchlistData(TypedDict, total=False):
     symbols: List[str]  # Kode saham yang diberi bintang di Watchlist akun (dibagi dengan menu Net Flow di web); kosong bila belum ada
 
+class MeAlertsData(TypedDict, total=False):
+    alerts: List[str]  # Alert: id, kind, symbol, status, kondisi, kedaluwarsa
+    autopilot: MeAlertsDataAutopilot  # Ringkasan kuota Alert Autopilot akun
+    max: int  # Maks semua alert (termasuk alert chart)
+
+class MeAlertsDataAutopilot(TypedDict, total=False):
+    active: int  # Jumlah Alert Autopilot yang aktif
+    costTokens: int  # Token Play yang dipotong per notifikasi terpicu
+    max: int  # Maks Alert Autopilot aktif
+    maxExpiresDays: int  # Umur maksimal alert (hari)
+
+class PostMeAlertsData(TypedDict, total=False):
+    id: str  # ID
+    symbol: str  # Kode saham BEI (4 huruf)
+    kind: str  # Jenis alert: price, big_trade, close_bars, delta, giveback, foreign_net, broker_net, thesis
+    condition: str  # Kondisi pemicu, mis. crossing_down, greater, flip
+    price: int  # Harga (Rp)
+    trigger: str  # once (sekali lalu nonaktif) atau once_day (maks sekali sehari)
+    active: bool  # true bila alert masih memantau
+    expiresAt: str  # Waktu alert kedaluwarsa
+    createdAt: str  # Waktu dibuat
+    updatedAt: str  # Waktu terakhir diubah
+    fired: int  # Berapa kali alert sudah terpicu
+    autopilot: bool  # true untuk Alert Autopilot (notifikasi memotong 2 token Play)
+    expiresDays: int  # Umur alert dalam hari (maks 30)
+    acceptCost: bool  # Persetujuan biaya 2 token per notifikasi yang terpicu
+
+class PatchMeAlertsIdData(TypedDict, total=False):
+    id: str  # ID
+    symbol: str  # Kode saham BEI (4 huruf)
+    kind: str  # Jenis alert: price, big_trade, close_bars, delta, giveback, foreign_net, broker_net, thesis
+    condition: str  # Kondisi pemicu, mis. crossing_down, greater, flip
+    price: int  # Harga (Rp)
+    trigger: str  # once (sekali lalu nonaktif) atau once_day (maks sekali sehari)
+    active: bool  # true bila alert masih memantau
+    expiresAt: str  # Waktu alert kedaluwarsa
+    createdAt: str  # Waktu dibuat
+    updatedAt: str  # Waktu terakhir diubah
+    fired: int  # Berapa kali alert sudah terpicu
+    autopilot: bool  # true untuk Alert Autopilot (notifikasi memotong 2 token Play)
+    expiresDays: int  # Umur alert dalam hari (maks 30)
+    inactiveReason: str  # Alasan alert tidak aktif, mis. paused, expired
+
+class MeNotificationsData(TypedDict, total=False):
+    items: List[MeNotificationsDataItemsItem]  # Notifikasi: id, title, body, read, created_at
+    unread: int  # Jumlah belum dibaca
+
+class MeNotificationsDataItemsItem(TypedDict, total=False):
+    id: str  # ID
+    type: str  # Jenis
+    title: str  # Judul notifikasi
+    body: str  # Isi notifikasi
+    url: str  # Halaman tujuan di web
+    createdAt: str  # Waktu notifikasi
+    read: bool  # Sudah dibaca
+
+class MeNotificationsReadData(TypedDict, total=False):
+    ok: bool  # true bila notifikasi sudah ditandai
+
+class MeEpisodesData(TypedDict, total=False):
+    episodeId: str  # ID soal untuk reveal
+    mode: str  # Mode kuis: chart_cut, breakout, red_flag, blind
+    difficulty: str  # Tingkat: easy, medium, hard
+    symbol: str  # Kode saham BEI (4 huruf)
+    cutoff: str  # Tanggal terakhir yang ditampilkan (jawaban setelahnya)
+    horizonSessions: int  # Jumlah sesi setelah cutoff yang dinilai
+    flatBandPct: float  # Batas % pergerakan yang dianggap datar
+    bars: List[MeEpisodesDataBarsItem]  # Data chart sampai cutoff
+    question: str  # Pertanyaan kuis
+    choices: List[str]  # Pilihan jawaban
+    note: str  # Catatan
+
+class MeEpisodesDataBarsItem(TypedDict, total=False):
+    date: str  # Tanggal sesi bursa, WIB (YYYY-MM-DD)
+    open: int  # Harga pembukaan (Rp)
+    high: int  # Harga tertinggi (Rp)
+    low: int  # Harga terendah (Rp)
+    close: int  # Harga penutupan; saat sesi berjalan = harga terakhir (Rp)
+    volume: int  # Volume transaksi (lembar)
+    value: int  # Nilai transaksi (Rp)
+    frequency: int  # Frekuensi transaksi hari itu
+    foreignNet: int  # Net asing hari itu (Rp)
+
+class MeEpisodesIdRevealData(TypedDict, total=False):
+    episodeId: str  # ID soal
+    mode: str  # Mode kuis
+    symbol: str  # Kode saham BEI (4 huruf)
+    cutoffDate: str  # Tanggal cutoff
+    choice: str  # Jawaban yang dikirim
+    reason: str  # Alasan yang dikirim
+    alreadyRevealed: bool  # true bila soal ini sudah pernah dijawab
+    result: MeEpisodesIdRevealDataResult  # Penilaian jawaban
+    future: List[MeEpisodesIdRevealDataFutureItem]  # Bar setelah cutoff
+
+class MeEpisodesIdRevealDataResult(TypedDict, total=False):
+    outcome: str  # Arah sebenarnya: naik, turun, datar
+    returnPct: float  # Return dari cutoff sampai akhir horizon (%)
+    maxUpPct: float  # Kenaikan tertinggi dalam horizon (%)
+    maxDownPct: float  # Penurunan terdalam dalam horizon (%)
+    outcomeCorrect: bool  # Jawaban sesuai hasil
+    process: MeEpisodesIdRevealDataResultProcess  # Penilaian proses (apakah jawaban selaras dengan bukti di data)
+    verdict: str  # Kesimpulan singkat
+
+class MeEpisodesIdRevealDataResultProcess(TypedDict, total=False):
+    score: float  # Skor proses 0–100
+    alignedWithEvidence: bool  # Jawaban selaras dengan bukti
+    evidence: MeEpisodesIdRevealDataResultProcessEvidence  # Bukti di data sampai cutoff
+    notes: List[str]  # Catatan penilaian
+
+class MeEpisodesIdRevealDataResultProcessEvidence(TypedDict, total=False):
+    trendVsMa20Pct: float  # Jarak harga ke MA20 (%)
+    momentum5Pct: float  # Perubahan 5 sesi (%)
+    foreignNet5: int  # Net asing 5 sesi (Rp)
+    valueRatio: float  # Nilai transaksi dibanding rata-rata
+    bias: str  # Arah yang didukung bukti
+
+class MeEpisodesIdRevealDataFutureItem(TypedDict, total=False):
+    date: str  # Tanggal sesi bursa, WIB (YYYY-MM-DD)
+    open: int  # Harga pembukaan (Rp)
+    high: int  # Harga tertinggi (Rp)
+    low: int  # Harga terendah (Rp)
+    close: int  # Harga penutupan; saat sesi berjalan = harga terakhir (Rp)
+    volume: int  # Volume transaksi (lembar)
+    value: int  # Nilai transaksi (Rp)
+    frequency: int  # Frekuensi transaksi hari itu
+    foreignNet: int  # Net asing hari itu (Rp)
+
+class MeJournalPathData(TypedDict, total=False):
+    items: List[str]  # Entri jurnal sesuai sumber yang diminta
+
+class PostMeJournalPathData(TypedDict, total=False):
+    id: str  # ID
+    folder: str  # Folder catatan; tesis selalu di folder Tesis
+    title: str  # Judul
+    body: str  # Isi catatan
+    favorite: bool  # Ditandai favorit
+    trashed: bool  # true bila sudah dihapus (masuk sampah)
+    files: Any  # Lampiran; tidak bisa diunggah lewat API (null)
+    kind: str  # Jenis entri, mis. thesis atau note
+    thesis: PostMeJournalPathDataThesis  # Data tesis: saham, alasan, kondisi invalidasi, status
+    version: int  # Versi entri; kirim nilai terakhir saat mengubah agar tidak menimpa perubahan lain
+    createdAt: str  # Waktu dibuat
+    updatedAt: str  # Waktu terakhir diubah
+
+class PostMeJournalPathDataThesis(TypedDict, total=False):
+    symbol: str  # Kode saham BEI (4 huruf)
+    reason: str  # Alasan / isi tesis
+    invalidation: Any  # Kondisi invalidasi terstruktur (kind, op, value, broker, note); null bila kosong
+    status: str  # Status
+
+class PutMeJournalPathData(TypedDict, total=False):
+    id: str  # ID
+    folder: str  # Folder catatan; tesis selalu di folder Tesis
+    title: str  # Judul
+    body: str  # Isi catatan
+    favorite: bool  # Ditandai favorit
+    trashed: bool  # true bila sudah dihapus (masuk sampah)
+    files: Any  # Lampiran; tidak bisa diunggah lewat API (null)
+    kind: str  # Jenis entri, mis. thesis atau note
+    thesis: PutMeJournalPathDataThesis  # Data tesis: saham, alasan, kondisi invalidasi, status
+    version: int  # Versi entri; kirim nilai terakhir saat mengubah agar tidak menimpa perubahan lain
+    createdAt: str  # Waktu dibuat
+    updatedAt: str  # Waktu terakhir diubah
+
+class PutMeJournalPathDataThesis(TypedDict, total=False):
+    symbol: str  # Kode saham BEI (4 huruf)
+    reason: str  # Alasan / isi tesis
+    invalidation: Any  # Kondisi invalidasi terstruktur (kind, op, value, broker, note); null bila kosong
+    status: str  # Status
+
+class DeleteMeJournalPathData(TypedDict, total=False):
+    deleted: bool  # true bila terhapus
+
+class GuideData(TypedDict, total=False):
+    guides: List[GuideDataGuidesItem]  # Daftar panduan (tanpa feature)
+    locale: str  # Bahasa panduan yang dikembalikan
+
+class GuideDataGuidesItem(TypedDict, total=False):
+    id: str  # ID
+    title: str  # Judul panduan
+    category: str  # Kelompok menu fitur
+    summary: str  # Ringkasan singkat
+    tiers: Any  # Paket yang bisa membuka fitur ini
+    url: str  # Tautan panduan lengkap di Help Center
+
 class ReferenceStocksDataItem(TypedDict, total=False):
     change_pct: float  # Perubahan harga terakhir terhadap penutupan sebelumnya (%)
     code: str  # Kode
@@ -83,6 +269,18 @@ class ReferenceIndicesDataItem(TypedDict, total=False):
 class ReferenceSectorsDataItem(TypedDict, total=False):
     sector: str  # Sektor
     sub_sectors: List[str]  # Sub-sektor dalam sektor ini, urut abjad
+
+class ReferenceExtremeResultsData(TypedDict, total=False):
+    days: List[ReferenceExtremeResultsDataDaysItem]  # Tanggal dan hasil ekstrem per hari
+    month: int  # Bulan
+    year: int  # Tahun
+
+class ReferenceExtremeResultsDataDaysItem(TypedDict, total=False):
+    date: str  # Tanggal sesi bursa, WIB (YYYY-MM-DD)
+    day: int  # Tanggal (1–31)
+    weekday: str  # Nama hari dalam bahasa Inggris, mis. Tuesday
+    isWeekend: bool  # Akhir pekan
+    symbols: List[str]  # Saham dengan hasil ekstrem hari itu
 
 class ReferenceCalendarDataItem(TypedDict, total=False):
     date: str  # Tanggal kalender (YYYY-MM-DD), setiap hari dalam rentang
@@ -289,7 +487,7 @@ class MarketActionDataBarsItem(TypedDict, total=False):
     breadth: int  # up − down pada menit terakhir bar
     down: int  # Jumlah saham turun pada menit terakhir bar
     ihsg: float  # Level IHSG pada menit terakhir bar (poin)
-    time: str  # Awal bar, ISO 8601 WIB
+    time: str  # Awal bar (bukan akhir), ISO 8601 WIB. Bar 1m 11:59 mencakup 11:59:00–11:59:59; nilai bar diambil dari menit terakhirnya
     unchanged: int  # Jumlah saham tidak berubah pada menit terakhir bar
     up: int  # Jumlah saham naik pada menit terakhir bar
 
@@ -483,12 +681,12 @@ class StocksSymbolQuoteData(TypedDict, total=False):
     board_type: str  # Papan untuk batas auto reject: regular atau watch_call (Papan Pemantauan Khusus); null untuk kode non-saham biasa
     change: int  # Selisih harga terhadap prev (Rp)
     change_pct: float  # Perubahan harga terhadap prev (%)
-    close: int  # Harga penutupan; saat sesi berjalan = harga terakhir (Rp), papan reguler
+    close: int  # Harga penutupan dari ringkasan harian papan reguler (Rp); saat sesi berjalan bisa sesaat berbeda dari last
     code: str  # Kode saham BEI (4 huruf), kecuali disebut lain
     date: str  # Tanggal sesi data harian terakhir papan reguler, WIB (YYYY-MM-DD)
     freq: int  # Frekuensi: jumlah transaksi (kali)
     high: int  # Harga tertinggi (Rp)
-    last: int  # Harga terakhir; sama dengan close (Rp)
+    last: int  # Harga transaksi terakhir papan reguler (Rp), dari transaksi yang sama dengan last_trade_time dan last_trade_seq; change, change_pct, at_ara dan at_arb dihitung dari harga ini. Sama dengan close bila belum ada transaksi tersimpan
     last_trade_seq: int  # Nomor urut transaksi terakhir itu dalam sesi (sama dengan seq di /stocks/{symbol}/trades dan WebSocket trades); naik bila ada transaksi baru
     last_trade_time: str  # Jam transaksi terakhir di pasar reguler pada tanggal date, sesuai jam transaksi dari bursa (WIB, presisi detik); null bila belum ada transaksi
     low: int  # Harga terendah (Rp)
@@ -896,6 +1094,50 @@ class BrokersCodeQuadrantDataSymbolsItem(TypedDict, total=False):
     price: int  # Harga penutupan saham pada sesi terakhir ≤ akhir rentang (Rp); 0 bila tidak tersedia
     symbol: str  # Kode saham BEI (4 huruf)
 
+class ScreenerBrokersData(TypedDict, total=False):
+    brokerGroups: List[ScreenerBrokersDataBrokerGroupsItem]  # Kelompok broker yang dipakai filter
+    endDate: str  # Akhir rentang
+    limit: int  # Baris per halaman
+    minAvgValue: float  # Filter nilai rata-rata minimum (Rp)
+    page: int  # Halaman
+    results: List[ScreenerBrokersDataResultsItem]  # Saham hasil screener
+    startDate: str  # Awal rentang
+    total: int  # Total
+    totalPages: int  # Jumlah halaman
+
+class ScreenerBrokersDataBrokerGroupsItem(TypedDict, total=False):
+    category: str  # Nama kelompok, mis. SHARK, RETAIL
+    brokers: List[str]  # Kode broker dalam kelompok
+
+class ScreenerBrokersDataResultsItem(TypedDict, total=False):
+    symbol: str  # Kode saham BEI (4 huruf)
+    startDate: str  # Awal rentang
+    endDate: str  # Akhir rentang
+    daysCount: int  # Jumlah hari bursa dalam rentang
+    status: str  # Status
+    brokers: List[ScreenerBrokersDataResultsItemBrokersItem]  # Broker teratas saham ini
+    bestBroker: str  # Broker dengan akumulasi terbesar
+    bestBrokerLastValue: int  # Net hari terakhir broker teratas (Rp)
+    bestBrokerAvgValue: float  # Net rata-rata broker teratas (Rp)
+    bestBrokerRelativeValue: float  # Hari terakhir dibanding rata-rata, broker teratas
+    isBestBrokerForeign: bool  # Broker teratas adalah broker asing
+    totalSumBuyValue: int  # Total beli semua broker (Rp)
+    totalSumSellValue: int  # Total jual semua broker (Rp)
+    totalDiffValue: int  # Total beli dikurangi jual (Rp)
+
+class ScreenerBrokersDataResultsItemBrokersItem(TypedDict, total=False):
+    brokerCode: str  # Kode broker
+    lastValue: int  # Net nilai hari terakhir (Rp)
+    avgValue: float  # Net nilai rata-rata harian (Rp)
+    relativeValue: float  # Hari terakhir dibanding rata-rata
+    sumBuyValue: int  # Total nilai beli (Rp)
+    sumSellValue: int  # Total nilai jual (Rp)
+    diffValue: int  # Beli dikurangi jual (Rp)
+    sellBuyRatio: float  # Rasio jual terhadap beli
+    avgBuyValue: float  # Rata-rata nilai beli harian (Rp)
+    avgSellValue: float  # Rata-rata nilai jual harian (Rp)
+    daysCount: int  # Hari broker aktif di saham ini
+
 class RadarMarketDataItem(TypedDict, total=False):
     aggression_ratio: float  # Rasio agresi: delta_value ÷ turnover, dibulatkan 2 desimal (−1 s.d. 1); positif = dominan HAKA, 0 bila turnover 0
     change_pct: float  # Perubahan harga terhadap prev (%)
@@ -1056,7 +1298,7 @@ class AccountAPI:
         return self._t.request("GET", "/account/balance", params, if_none_match=if_none_match)
 
     def usage(self, *, from_: Optional[str] = None, to: Optional[str] = None, key_id: Optional[str] = None, path: Optional[str] = None, channel: Optional[Literal["rest", "ws", "all"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[AccountUsageDataItem]]:
-        """GET /account/usage — Riwayat pemakaian per request
+        """GET /account/usage — Riwayat pemakaian per request, termasuk request gratis seperti POST /quota/estimate (kredit 0)
 
         **Kredit:** 0 kredit (tetap kena rate limit)
         """
@@ -1076,7 +1318,7 @@ class QuotaAPI:
         self._t = transport
 
     def estimate(self, body: QuotaEstimateRequest, *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[QuotaEstimateData]:
-        """POST /quota/estimate — Perkiraan biaya sebelum menarik data
+        """POST /quota/estimate — Perkiraan biaya sebelum menarik data. Gratis, tetap tercatat di /account/usage dan Console > Pemakaian dengan kredit 0
 
         **Kredit:** 0 kredit (tetap kena rate limit)
         """
@@ -1099,6 +1341,151 @@ class MeAPI:
         """
         params: Dict[str, Any] = {"fields": fields}
         return self._t.request("GET", "/me/watchlist", params, if_none_match=if_none_match)
+
+    def update_watchlist(self, body: Dict[str, Any], *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[List[Any]]:
+        """POST /me/watchlist — Tambah atau hapus saham di Watchlist
+
+        Fitur member milik pemilik key, dengan aturan akses yang sama seperti web dan MCP: akun yang Prime-nya berakhir dan tanpa token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. 1 kredit per hit; permintaan yang ditolak tidak dipotong. Tidak ada cara membaca atau mengubah data akun lain.
+
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        """
+        params: Dict[str, Any] = {}
+        return self._t.request("POST", "/me/watchlist", params, body=body, idempotency_key=idempotency_key, if_none_match=if_none_match)
+
+    def alerts(self, *, scope: Optional[Literal["autopilot", "all"]] = None, symbol: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MeAlertsData]:
+        """GET /me/alerts — Daftar Alert Autopilot
+
+        Fitur member milik pemilik key, dengan aturan akses yang sama seperti web dan MCP: akun yang Prime-nya berakhir dan tanpa token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. 1 kredit per hit; permintaan yang ditolak tidak dipotong. Tidak ada cara membaca atau mengubah data akun lain.
+
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        """
+        params: Dict[str, Any] = {"scope": scope, "symbol": symbol, "fields": fields}
+        return self._t.request("GET", "/me/alerts", params, if_none_match=if_none_match)
+
+    def create_alert(self, body: Dict[str, Any], *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[PostMeAlertsData]:
+        """POST /me/alerts — Buat Alert Autopilot
+
+        Fitur member milik pemilik key, dengan aturan akses yang sama seperti web dan MCP: akun yang Prime-nya berakhir dan tanpa token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. 1 kredit per hit; permintaan yang ditolak tidak dipotong. Tidak ada cara membaca atau mengubah data akun lain. Setiap notifikasi yang terpicu memotong 2 token Play (bukan Kredit); `acceptCost: true` wajib. Maks 5 alert aktif.
+
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        """
+        params: Dict[str, Any] = {}
+        return self._t.request("POST", "/me/alerts", params, body=body, idempotency_key=idempotency_key, if_none_match=if_none_match)
+
+    def update_alert(self, id: str, body: Dict[str, Any], *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[PatchMeAlertsIdData]:
+        """PATCH /me/alerts/{id} — Ubah, jeda, atau aktifkan lagi Alert Autopilot
+
+        Fitur member milik pemilik key, dengan aturan akses yang sama seperti web dan MCP: akun yang Prime-nya berakhir dan tanpa token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. 1 kredit per hit; permintaan yang ditolak tidak dipotong. Tidak ada cara membaca atau mengubah data akun lain. `resume` wajib `acceptCost: true`.
+
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        """
+        params: Dict[str, Any] = {}
+        return self._t.request("PATCH", f"/me/alerts/{id}", params, body=body, idempotency_key=idempotency_key, if_none_match=if_none_match)
+
+    def delete_alert(self, id: str, *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[Dict[str, Any]]:
+        """DELETE /me/alerts/{id} — Hapus Alert Autopilot
+
+        Fitur member milik pemilik key, dengan aturan akses yang sama seperti web dan MCP: akun yang Prime-nya berakhir dan tanpa token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. 1 kredit per hit; permintaan yang ditolak tidak dipotong. Tidak ada cara membaca atau mengubah data akun lain.
+
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        """
+        params: Dict[str, Any] = {}
+        return self._t.request("DELETE", f"/me/alerts/{id}", params, idempotency_key=idempotency_key, if_none_match=if_none_match)
+
+    def notifications(self, *, limit: Optional[int] = None, unread_only: Optional[bool] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MeNotificationsData]:
+        """GET /me/notifications — Notifikasi akun (alert terpicu, pengumuman)
+
+        Fitur member milik pemilik key, dengan aturan akses yang sama seperti web dan MCP: akun yang Prime-nya berakhir dan tanpa token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. 1 kredit per hit; permintaan yang ditolak tidak dipotong. Tidak ada cara membaca atau mengubah data akun lain.
+
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        """
+        params: Dict[str, Any] = {"limit": limit, "unreadOnly": unread_only, "fields": fields}
+        return self._t.request("GET", "/me/notifications", params, if_none_match=if_none_match)
+
+    def mark_notifications_read(self, body: Dict[str, Any], *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[MeNotificationsReadData]:
+        """POST /me/notifications/read — Tandai notifikasi sudah dibaca
+
+        Fitur member milik pemilik key, dengan aturan akses yang sama seperti web dan MCP: akun yang Prime-nya berakhir dan tanpa token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. 1 kredit per hit; permintaan yang ditolak tidak dipotong. Tidak ada cara membaca atau mengubah data akun lain.
+
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        """
+        params: Dict[str, Any] = {}
+        return self._t.request("POST", "/me/notifications/read", params, body=body, idempotency_key=idempotency_key, if_none_match=if_none_match)
+
+    def create_episode(self, body: Dict[str, Any], *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[MeEpisodesData]:
+        """POST /me/episodes — Ambil soal kuis chart (episode)
+
+        Fitur member milik pemilik key, dengan aturan akses yang sama seperti web dan MCP: akun yang Prime-nya berakhir dan tanpa token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. 1 kredit per hit; permintaan yang ditolak tidak dipotong. Tidak ada cara membaca atau mengubah data akun lain. Mode: chart_cut, breakout, red_flag, blind.
+
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        """
+        params: Dict[str, Any] = {}
+        return self._t.request("POST", "/me/episodes", params, body=body, idempotency_key=idempotency_key, if_none_match=if_none_match)
+
+    def reveal_episode(self, id: str, body: Dict[str, Any], *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[MeEpisodesIdRevealData]:
+        """POST /me/episodes/{id}/reveal — Jawab kuis chart dan lihat hasilnya
+
+        Fitur member milik pemilik key, dengan aturan akses yang sama seperti web dan MCP: akun yang Prime-nya berakhir dan tanpa token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. 1 kredit per hit; permintaan yang ditolak tidak dipotong. Tidak ada cara membaca atau mengubah data akun lain.
+
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        """
+        params: Dict[str, Any] = {}
+        return self._t.request("POST", f"/me/episodes/{id}/reveal", params, body=body, idempotency_key=idempotency_key, if_none_match=if_none_match)
+
+    def journal(self, path: str, *, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MeJournalPathData]:
+        """GET /me/journal/{path} — Baca Jurnal: akun trading, transaksi, ringkasan, harian, catatan, playbook, review, tesis, profil
+
+        Fitur member milik pemilik key, dengan aturan akses yang sama seperti web dan MCP: akun yang Prime-nya berakhir dan tanpa token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. 1 kredit per hit; permintaan yang ditolak tidak dipotong. Tidak ada cara membaca atau mengubah data akun lain. Unggah/impor dan scan strategi hanya di web.
+
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        """
+        params: Dict[str, Any] = {"fields": fields}
+        return self._t.request("GET", f"/me/journal/{_wildcard_path(path)}", params, if_none_match=if_none_match)
+
+    def create_journal(self, path: str, body: Dict[str, Any], *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[PostMeJournalPathData]:
+        """POST /me/journal/{path} — Buat entri Jurnal (akun, transaksi, catatan, playbook, tesis)
+
+        Fitur member milik pemilik key, dengan aturan akses yang sama seperti web dan MCP: akun yang Prime-nya berakhir dan tanpa token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. 1 kredit per hit; permintaan yang ditolak tidak dipotong. Tidak ada cara membaca atau mengubah data akun lain.
+
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        """
+        params: Dict[str, Any] = {}
+        return self._t.request("POST", f"/me/journal/{_wildcard_path(path)}", params, body=body, idempotency_key=idempotency_key, if_none_match=if_none_match)
+
+    def update_journal(self, path: str, body: Dict[str, Any], *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[PutMeJournalPathData]:
+        """PUT /me/journal/{path} — Ubah entri Jurnal (kirim version terakhir)
+
+        Fitur member milik pemilik key, dengan aturan akses yang sama seperti web dan MCP: akun yang Prime-nya berakhir dan tanpa token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. 1 kredit per hit; permintaan yang ditolak tidak dipotong. Tidak ada cara membaca atau mengubah data akun lain.
+
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        """
+        params: Dict[str, Any] = {}
+        return self._t.request("PUT", f"/me/journal/{_wildcard_path(path)}", params, body=body, idempotency_key=idempotency_key, if_none_match=if_none_match)
+
+    def delete_journal(self, path: str, *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[DeleteMeJournalPathData]:
+        """DELETE /me/journal/{path} — Hapus entri Jurnal
+
+        Fitur member milik pemilik key, dengan aturan akses yang sama seperti web dan MCP: akun yang Prime-nya berakhir dan tanpa token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. 1 kredit per hit; permintaan yang ditolak tidak dipotong. Tidak ada cara membaca atau mengubah data akun lain.
+
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        """
+        params: Dict[str, Any] = {}
+        return self._t.request("DELETE", f"/me/journal/{_wildcard_path(path)}", params, idempotency_key=idempotency_key, if_none_match=if_none_match)
+
+
+class GuideAPI:
+    """Endpoints under ``/guide``."""
+
+    def __init__(self, transport: SyncTransport) -> None:
+        self._t = transport
+
+    def get(self, *, feature: Optional[str] = None, locale: Optional[Literal["id", "en", "zh-hk", "zh-cn", "ko", "ja"]] = None, if_none_match: Optional[str] = None) -> Response[GuideData]:
+        """GET /guide — Panduan fitur PTB (sesuai akses akun)
+
+        **Kredit:** 0 kredit (tetap kena rate limit)
+        """
+        params: Dict[str, Any] = {"feature": feature, "locale": locale}
+        return self._t.request("GET", "/guide", params, if_none_match=if_none_match)
 
 
 class ReferenceAPI:
@@ -1143,6 +1530,16 @@ class ReferenceAPI:
         """
         params: Dict[str, Any] = {"fields": fields}
         return self._t.request("GET", "/reference/sectors", params, if_none_match=if_none_match)
+
+    def extreme_results(self, *, year: Optional[int] = None, month: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[ReferenceExtremeResultsData]:
+        """GET /reference/extreme-results — Kalender hasil ekstrem (khusus key admin)
+
+        Hanya untuk key milik akun admin/staf, sama dengan MCP; akun lain ditolak 403.
+
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        """
+        params: Dict[str, Any] = {"year": year, "month": month, "fields": fields}
+        return self._t.request("GET", "/reference/extreme-results", params, if_none_match=if_none_match)
 
     def calendar(self, *, from_: Optional[str] = None, to: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[ReferenceCalendarDataItem]]:
         """GET /reference/calendar — Kalender hari bursa
@@ -1244,7 +1641,7 @@ class MarketAPI:
     def action(self, *, date: Optional[str] = None, interval: Optional[Literal["1m", "5m", "15m"]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketActionData]:
         """GET /market/action — Market Action: IHSG, breadth, tekanan
 
-        Level IHSG dan breadth dari bar menit indeks; aggression_pct = (HAKA − HAKI) / (HAKA + HAKI) × 100 per bar (null bila belum ada).
+        Level IHSG dan breadth dari bar menit indeks; aggression_pct = (HAKA − HAKI) / (HAKA + HAKI) × 100 per bar (null bila belum ada). `time` adalah **awal** bar; ihsg/up/down/unchanged/breadth diambil dari menit terakhir di dalam bar. Bar pertama `08:58` adalah hasil pre-opening. Penutupan sesi I = bar terakhir sebelum jeda siang (1m: `11:59` Senin–Kamis, `11:29` Jumat); sesi II mulai `13:30` (Jumat `14:00`).
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
@@ -1727,6 +2124,21 @@ class BrokersAPI:
         return self._t.request("GET", f"/brokers/{code}/quadrant", params, if_none_match=if_none_match)
 
 
+class ScreenerAPI:
+    """Endpoints under ``/screener``."""
+
+    def __init__(self, transport: SyncTransport) -> None:
+        self._t = transport
+
+    def brokers(self, *, from_: str, to: str, broker: Optional[str] = None, sort: Optional[str] = None, order: Optional[Literal["asc", "desc"]] = None, min_avg_value: Optional[float] = None, all_instruments: Optional[bool] = None, page: Optional[int] = None, limit: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[ScreenerBrokersData]:
+        """GET /screener/brokers — Broker Screener (widget Workspace): saham dengan akumulasi/distribusi broker terbesar
+
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        """
+        params: Dict[str, Any] = {"from": from_, "to": to, "broker": broker, "sort": sort, "order": order, "min_avg_value": min_avg_value, "all_instruments": all_instruments, "page": page, "limit": limit, "fields": fields}
+        return self._t.request("GET", "/screener/brokers", params, if_none_match=if_none_match)
+
+
 class RadarAPI:
     """Endpoints under ``/radar``."""
 
@@ -1832,7 +2244,7 @@ class AsyncAccountAPI:
         return await self._t.request("GET", "/account/balance", params, if_none_match=if_none_match)
 
     async def usage(self, *, from_: Optional[str] = None, to: Optional[str] = None, key_id: Optional[str] = None, path: Optional[str] = None, channel: Optional[Literal["rest", "ws", "all"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[AccountUsageDataItem]]:
-        """GET /account/usage — Riwayat pemakaian per request
+        """GET /account/usage — Riwayat pemakaian per request, termasuk request gratis seperti POST /quota/estimate (kredit 0)
 
         **Kredit:** 0 kredit (tetap kena rate limit)
         """
@@ -1853,7 +2265,7 @@ class AsyncQuotaAPI:
         self._t = transport
 
     async def estimate(self, body: QuotaEstimateRequest, *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[QuotaEstimateData]:
-        """POST /quota/estimate — Perkiraan biaya sebelum menarik data
+        """POST /quota/estimate — Perkiraan biaya sebelum menarik data. Gratis, tetap tercatat di /account/usage dan Console > Pemakaian dengan kredit 0
 
         **Kredit:** 0 kredit (tetap kena rate limit)
         """
@@ -1876,6 +2288,151 @@ class AsyncMeAPI:
         """
         params: Dict[str, Any] = {"fields": fields}
         return await self._t.request("GET", "/me/watchlist", params, if_none_match=if_none_match)
+
+    async def update_watchlist(self, body: Dict[str, Any], *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[List[Any]]:
+        """POST /me/watchlist — Tambah atau hapus saham di Watchlist
+
+        Fitur member milik pemilik key, dengan aturan akses yang sama seperti web dan MCP: akun yang Prime-nya berakhir dan tanpa token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. 1 kredit per hit; permintaan yang ditolak tidak dipotong. Tidak ada cara membaca atau mengubah data akun lain.
+
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        """
+        params: Dict[str, Any] = {}
+        return await self._t.request("POST", "/me/watchlist", params, body=body, idempotency_key=idempotency_key, if_none_match=if_none_match)
+
+    async def alerts(self, *, scope: Optional[Literal["autopilot", "all"]] = None, symbol: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MeAlertsData]:
+        """GET /me/alerts — Daftar Alert Autopilot
+
+        Fitur member milik pemilik key, dengan aturan akses yang sama seperti web dan MCP: akun yang Prime-nya berakhir dan tanpa token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. 1 kredit per hit; permintaan yang ditolak tidak dipotong. Tidak ada cara membaca atau mengubah data akun lain.
+
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        """
+        params: Dict[str, Any] = {"scope": scope, "symbol": symbol, "fields": fields}
+        return await self._t.request("GET", "/me/alerts", params, if_none_match=if_none_match)
+
+    async def create_alert(self, body: Dict[str, Any], *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[PostMeAlertsData]:
+        """POST /me/alerts — Buat Alert Autopilot
+
+        Fitur member milik pemilik key, dengan aturan akses yang sama seperti web dan MCP: akun yang Prime-nya berakhir dan tanpa token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. 1 kredit per hit; permintaan yang ditolak tidak dipotong. Tidak ada cara membaca atau mengubah data akun lain. Setiap notifikasi yang terpicu memotong 2 token Play (bukan Kredit); `acceptCost: true` wajib. Maks 5 alert aktif.
+
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        """
+        params: Dict[str, Any] = {}
+        return await self._t.request("POST", "/me/alerts", params, body=body, idempotency_key=idempotency_key, if_none_match=if_none_match)
+
+    async def update_alert(self, id: str, body: Dict[str, Any], *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[PatchMeAlertsIdData]:
+        """PATCH /me/alerts/{id} — Ubah, jeda, atau aktifkan lagi Alert Autopilot
+
+        Fitur member milik pemilik key, dengan aturan akses yang sama seperti web dan MCP: akun yang Prime-nya berakhir dan tanpa token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. 1 kredit per hit; permintaan yang ditolak tidak dipotong. Tidak ada cara membaca atau mengubah data akun lain. `resume` wajib `acceptCost: true`.
+
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        """
+        params: Dict[str, Any] = {}
+        return await self._t.request("PATCH", f"/me/alerts/{id}", params, body=body, idempotency_key=idempotency_key, if_none_match=if_none_match)
+
+    async def delete_alert(self, id: str, *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[Dict[str, Any]]:
+        """DELETE /me/alerts/{id} — Hapus Alert Autopilot
+
+        Fitur member milik pemilik key, dengan aturan akses yang sama seperti web dan MCP: akun yang Prime-nya berakhir dan tanpa token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. 1 kredit per hit; permintaan yang ditolak tidak dipotong. Tidak ada cara membaca atau mengubah data akun lain.
+
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        """
+        params: Dict[str, Any] = {}
+        return await self._t.request("DELETE", f"/me/alerts/{id}", params, idempotency_key=idempotency_key, if_none_match=if_none_match)
+
+    async def notifications(self, *, limit: Optional[int] = None, unread_only: Optional[bool] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MeNotificationsData]:
+        """GET /me/notifications — Notifikasi akun (alert terpicu, pengumuman)
+
+        Fitur member milik pemilik key, dengan aturan akses yang sama seperti web dan MCP: akun yang Prime-nya berakhir dan tanpa token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. 1 kredit per hit; permintaan yang ditolak tidak dipotong. Tidak ada cara membaca atau mengubah data akun lain.
+
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        """
+        params: Dict[str, Any] = {"limit": limit, "unreadOnly": unread_only, "fields": fields}
+        return await self._t.request("GET", "/me/notifications", params, if_none_match=if_none_match)
+
+    async def mark_notifications_read(self, body: Dict[str, Any], *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[MeNotificationsReadData]:
+        """POST /me/notifications/read — Tandai notifikasi sudah dibaca
+
+        Fitur member milik pemilik key, dengan aturan akses yang sama seperti web dan MCP: akun yang Prime-nya berakhir dan tanpa token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. 1 kredit per hit; permintaan yang ditolak tidak dipotong. Tidak ada cara membaca atau mengubah data akun lain.
+
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        """
+        params: Dict[str, Any] = {}
+        return await self._t.request("POST", "/me/notifications/read", params, body=body, idempotency_key=idempotency_key, if_none_match=if_none_match)
+
+    async def create_episode(self, body: Dict[str, Any], *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[MeEpisodesData]:
+        """POST /me/episodes — Ambil soal kuis chart (episode)
+
+        Fitur member milik pemilik key, dengan aturan akses yang sama seperti web dan MCP: akun yang Prime-nya berakhir dan tanpa token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. 1 kredit per hit; permintaan yang ditolak tidak dipotong. Tidak ada cara membaca atau mengubah data akun lain. Mode: chart_cut, breakout, red_flag, blind.
+
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        """
+        params: Dict[str, Any] = {}
+        return await self._t.request("POST", "/me/episodes", params, body=body, idempotency_key=idempotency_key, if_none_match=if_none_match)
+
+    async def reveal_episode(self, id: str, body: Dict[str, Any], *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[MeEpisodesIdRevealData]:
+        """POST /me/episodes/{id}/reveal — Jawab kuis chart dan lihat hasilnya
+
+        Fitur member milik pemilik key, dengan aturan akses yang sama seperti web dan MCP: akun yang Prime-nya berakhir dan tanpa token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. 1 kredit per hit; permintaan yang ditolak tidak dipotong. Tidak ada cara membaca atau mengubah data akun lain.
+
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        """
+        params: Dict[str, Any] = {}
+        return await self._t.request("POST", f"/me/episodes/{id}/reveal", params, body=body, idempotency_key=idempotency_key, if_none_match=if_none_match)
+
+    async def journal(self, path: str, *, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MeJournalPathData]:
+        """GET /me/journal/{path} — Baca Jurnal: akun trading, transaksi, ringkasan, harian, catatan, playbook, review, tesis, profil
+
+        Fitur member milik pemilik key, dengan aturan akses yang sama seperti web dan MCP: akun yang Prime-nya berakhir dan tanpa token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. 1 kredit per hit; permintaan yang ditolak tidak dipotong. Tidak ada cara membaca atau mengubah data akun lain. Unggah/impor dan scan strategi hanya di web.
+
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        """
+        params: Dict[str, Any] = {"fields": fields}
+        return await self._t.request("GET", f"/me/journal/{_wildcard_path(path)}", params, if_none_match=if_none_match)
+
+    async def create_journal(self, path: str, body: Dict[str, Any], *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[PostMeJournalPathData]:
+        """POST /me/journal/{path} — Buat entri Jurnal (akun, transaksi, catatan, playbook, tesis)
+
+        Fitur member milik pemilik key, dengan aturan akses yang sama seperti web dan MCP: akun yang Prime-nya berakhir dan tanpa token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. 1 kredit per hit; permintaan yang ditolak tidak dipotong. Tidak ada cara membaca atau mengubah data akun lain.
+
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        """
+        params: Dict[str, Any] = {}
+        return await self._t.request("POST", f"/me/journal/{_wildcard_path(path)}", params, body=body, idempotency_key=idempotency_key, if_none_match=if_none_match)
+
+    async def update_journal(self, path: str, body: Dict[str, Any], *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[PutMeJournalPathData]:
+        """PUT /me/journal/{path} — Ubah entri Jurnal (kirim version terakhir)
+
+        Fitur member milik pemilik key, dengan aturan akses yang sama seperti web dan MCP: akun yang Prime-nya berakhir dan tanpa token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. 1 kredit per hit; permintaan yang ditolak tidak dipotong. Tidak ada cara membaca atau mengubah data akun lain.
+
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        """
+        params: Dict[str, Any] = {}
+        return await self._t.request("PUT", f"/me/journal/{_wildcard_path(path)}", params, body=body, idempotency_key=idempotency_key, if_none_match=if_none_match)
+
+    async def delete_journal(self, path: str, *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[DeleteMeJournalPathData]:
+        """DELETE /me/journal/{path} — Hapus entri Jurnal
+
+        Fitur member milik pemilik key, dengan aturan akses yang sama seperti web dan MCP: akun yang Prime-nya berakhir dan tanpa token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. 1 kredit per hit; permintaan yang ditolak tidak dipotong. Tidak ada cara membaca atau mengubah data akun lain.
+
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        """
+        params: Dict[str, Any] = {}
+        return await self._t.request("DELETE", f"/me/journal/{_wildcard_path(path)}", params, idempotency_key=idempotency_key, if_none_match=if_none_match)
+
+
+class AsyncGuideAPI:
+    """Endpoints under ``/guide``."""
+
+    def __init__(self, transport: AsyncTransport) -> None:
+        self._t = transport
+
+    async def get(self, *, feature: Optional[str] = None, locale: Optional[Literal["id", "en", "zh-hk", "zh-cn", "ko", "ja"]] = None, if_none_match: Optional[str] = None) -> Response[GuideData]:
+        """GET /guide — Panduan fitur PTB (sesuai akses akun)
+
+        **Kredit:** 0 kredit (tetap kena rate limit)
+        """
+        params: Dict[str, Any] = {"feature": feature, "locale": locale}
+        return await self._t.request("GET", "/guide", params, if_none_match=if_none_match)
 
 
 class AsyncReferenceAPI:
@@ -1921,6 +2478,16 @@ class AsyncReferenceAPI:
         """
         params: Dict[str, Any] = {"fields": fields}
         return await self._t.request("GET", "/reference/sectors", params, if_none_match=if_none_match)
+
+    async def extreme_results(self, *, year: Optional[int] = None, month: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[ReferenceExtremeResultsData]:
+        """GET /reference/extreme-results — Kalender hasil ekstrem (khusus key admin)
+
+        Hanya untuk key milik akun admin/staf, sama dengan MCP; akun lain ditolak 403.
+
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        """
+        params: Dict[str, Any] = {"year": year, "month": month, "fields": fields}
+        return await self._t.request("GET", "/reference/extreme-results", params, if_none_match=if_none_match)
 
     async def calendar(self, *, from_: Optional[str] = None, to: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[ReferenceCalendarDataItem]]:
         """GET /reference/calendar — Kalender hari bursa
@@ -2024,7 +2591,7 @@ class AsyncMarketAPI:
     async def action(self, *, date: Optional[str] = None, interval: Optional[Literal["1m", "5m", "15m"]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketActionData]:
         """GET /market/action — Market Action: IHSG, breadth, tekanan
 
-        Level IHSG dan breadth dari bar menit indeks; aggression_pct = (HAKA − HAKI) / (HAKA + HAKI) × 100 per bar (null bila belum ada).
+        Level IHSG dan breadth dari bar menit indeks; aggression_pct = (HAKA − HAKI) / (HAKA + HAKI) × 100 per bar (null bila belum ada). `time` adalah **awal** bar; ihsg/up/down/unchanged/breadth diambil dari menit terakhir di dalam bar. Bar pertama `08:58` adalah hasil pre-opening. Penutupan sesi I = bar terakhir sebelum jeda siang (1m: `11:59` Senin–Kamis, `11:29` Jumat); sesi II mulai `13:30` (Jumat `14:00`).
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
@@ -2520,6 +3087,21 @@ class AsyncBrokersAPI:
         return await self._t.request("GET", f"/brokers/{code}/quadrant", params, if_none_match=if_none_match)
 
 
+class AsyncScreenerAPI:
+    """Endpoints under ``/screener``."""
+
+    def __init__(self, transport: AsyncTransport) -> None:
+        self._t = transport
+
+    async def brokers(self, *, from_: str, to: str, broker: Optional[str] = None, sort: Optional[str] = None, order: Optional[Literal["asc", "desc"]] = None, min_avg_value: Optional[float] = None, all_instruments: Optional[bool] = None, page: Optional[int] = None, limit: Optional[int] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[ScreenerBrokersData]:
+        """GET /screener/brokers — Broker Screener (widget Workspace): saham dengan akumulasi/distribusi broker terbesar
+
+        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        """
+        params: Dict[str, Any] = {"from": from_, "to": to, "broker": broker, "sort": sort, "order": order, "min_avg_value": min_avg_value, "all_instruments": all_instruments, "page": page, "limit": limit, "fields": fields}
+        return await self._t.request("GET", "/screener/brokers", params, if_none_match=if_none_match)
+
+
 class AsyncRadarAPI:
     """Endpoints under ``/radar``."""
 
@@ -2608,11 +3190,13 @@ class _Endpoints:
         self.account = AccountAPI(transport)
         self.quota = QuotaAPI(transport)
         self.me = MeAPI(transport)
+        self.guide = GuideAPI(transport)
         self.reference = ReferenceAPI(transport)
         self.market = MarketAPI(transport)
         self.indices = IndicesAPI(transport)
         self.stocks = StocksAPI(transport)
         self.brokers = BrokersAPI(transport)
+        self.screener = ScreenerAPI(transport)
         self.radar = RadarAPI(transport)
         self.rankings = RankingsAPI(transport)
         self.picks = PicksAPI(transport)
@@ -2626,11 +3210,13 @@ class _AsyncEndpoints:
         self.account = AsyncAccountAPI(transport)
         self.quota = AsyncQuotaAPI(transport)
         self.me = AsyncMeAPI(transport)
+        self.guide = AsyncGuideAPI(transport)
         self.reference = AsyncReferenceAPI(transport)
         self.market = AsyncMarketAPI(transport)
         self.indices = AsyncIndicesAPI(transport)
         self.stocks = AsyncStocksAPI(transport)
         self.brokers = AsyncBrokersAPI(transport)
+        self.screener = AsyncScreenerAPI(transport)
         self.radar = AsyncRadarAPI(transport)
         self.rankings = AsyncRankingsAPI(transport)
         self.picks = AsyncPicksAPI(transport)
@@ -2640,4 +3226,4 @@ class _AsyncEndpoints:
 
 
 #: Every REST operation -> SDK method (``namespace.method``). Private; used by tests and tooling.
-_OPERATIONS: Dict[str, str] = {"GET /account": "account.get", "GET /account/balance": "account.balance", "GET /account/usage": "account.usage", "POST /quota/estimate": "quota.estimate", "GET /me/watchlist": "me.watchlist", "GET /reference/stocks": "reference.stocks", "GET /reference/brokers": "reference.brokers", "GET /reference/indices": "reference.indices", "GET /reference/sectors": "reference.sectors", "GET /reference/calendar": "reference.calendar", "GET /market/eod": "market.eod", "GET /market/most-active": "market.most_active", "GET /market/movers": "market.movers", "GET /market/bubbles": "market.bubbles", "GET /market/net-flow": "market.net_flow", "GET /market/foreign-flow": "market.foreign_flow", "GET /market/foreign-flow/stocks": "market.foreign_flow_stocks", "GET /market/flow": "market.flow", "GET /market/action": "market.action", "GET /market/premarket-auction": "market.premarket_auction", "GET /market/scripless": "market.scripless", "GET /market/scripless/top": "market.scripless_top", "GET /indices": "indices.list", "GET /indices/{code}": "indices.get", "GET /indices/activity": "indices.activity", "GET /indices/ihsg/flow": "indices.ihsg_flow", "GET /indices/ihsg/contributors": "indices.ihsg_contributors", "GET /indices/ihsg/sectors": "indices.ihsg_sectors", "GET /indices/ihsg/sectors/rotation": "indices.ihsg_sectors_rotation", "GET /indices/ihsg/clusters": "indices.ihsg_clusters", "GET /indices/ptb": "indices.ptb", "GET /indices/ptb/history": "indices.ptb_history", "GET /stocks/{symbol}/profile": "stocks.profile", "GET /stocks/{symbol}/quote": "stocks.quote", "GET /stocks/{symbol}/ohlcv": "stocks.ohlcv", "GET /stocks/{symbol}/corporate-actions": "stocks.corporate_actions", "GET /stocks/{symbol}/foreign-flow": "stocks.foreign_flow", "GET /stocks/{symbol}/scripless": "stocks.scripless", "GET /stocks/{symbol}/technical": "stocks.technical", "GET /stocks/{symbol}/performance": "stocks.performance", "GET /compare": "compare", "GET /stocks/{symbol}/orderbook": "stocks.orderbook", "GET /stocks/{symbol}/orderflow": "stocks.orderflow", "GET /stocks/{symbol}/trades": "stocks.trades", "GET /stocks/{symbol}/trades/summary": "stocks.trades_summary", "GET /stocks/{symbol}/flow-summary": "stocks.flow_summary", "GET /stocks/{symbol}/pressure": "stocks.pressure", "GET /stocks/{symbol}/big-trades": "stocks.big_trades", "GET /stocks/{symbol}/book-events": "stocks.book_events", "GET /stocks/{symbol}/volume-profile": "stocks.volume_profile", "GET /stocks/{symbol}/auction": "stocks.auction", "GET /stocks/{symbol}/heatmap": "stocks.heatmap", "GET /stocks/{symbol}/brokers/summary": "stocks.brokers_summary", "GET /stocks/{symbol}/brokers/net-position": "stocks.brokers_net_position", "GET /stocks/{symbol}/brokers/flow": "stocks.brokers_flow", "GET /stocks/{symbol}/brokers/inventory": "stocks.brokers_inventory", "GET /stocks/{symbol}/brokers/quadrant": "stocks.brokers_quadrant", "GET /brokers/foreign": "brokers.foreign", "GET /brokers/top": "brokers.top", "GET /brokers/{code}/activity": "brokers.activity", "GET /brokers/{code}/stalker": "brokers.stalker", "GET /brokers/{code}/quadrant": "brokers.quadrant", "GET /radar/market": "radar.market", "GET /radar/anomaly": "radar.anomaly", "GET /rankings/trade-flow": "rankings.trade_flow", "GET /radar/technical": "radar.technical", "GET /picks/today": "picks.today", "GET /picks/history": "picks.history", "GET /picks/stats": "picks.stats", "POST /batch": "batch"}
+_OPERATIONS: Dict[str, str] = {"GET /account": "account.get", "GET /account/balance": "account.balance", "GET /account/usage": "account.usage", "POST /quota/estimate": "quota.estimate", "GET /me/watchlist": "me.watchlist", "POST /me/watchlist": "me.update_watchlist", "GET /me/alerts": "me.alerts", "POST /me/alerts": "me.create_alert", "PATCH /me/alerts/{id}": "me.update_alert", "DELETE /me/alerts/{id}": "me.delete_alert", "GET /me/notifications": "me.notifications", "POST /me/notifications/read": "me.mark_notifications_read", "POST /me/episodes": "me.create_episode", "POST /me/episodes/{id}/reveal": "me.reveal_episode", "GET /me/journal/{path}": "me.journal", "POST /me/journal/{path}": "me.create_journal", "PUT /me/journal/{path}": "me.update_journal", "DELETE /me/journal/{path}": "me.delete_journal", "GET /guide": "guide.get", "GET /reference/stocks": "reference.stocks", "GET /reference/brokers": "reference.brokers", "GET /reference/indices": "reference.indices", "GET /reference/sectors": "reference.sectors", "GET /reference/extreme-results": "reference.extreme_results", "GET /reference/calendar": "reference.calendar", "GET /market/eod": "market.eod", "GET /market/most-active": "market.most_active", "GET /market/movers": "market.movers", "GET /market/bubbles": "market.bubbles", "GET /market/net-flow": "market.net_flow", "GET /market/foreign-flow": "market.foreign_flow", "GET /market/foreign-flow/stocks": "market.foreign_flow_stocks", "GET /market/flow": "market.flow", "GET /market/action": "market.action", "GET /market/premarket-auction": "market.premarket_auction", "GET /market/scripless": "market.scripless", "GET /market/scripless/top": "market.scripless_top", "GET /indices": "indices.list", "GET /indices/{code}": "indices.get", "GET /indices/activity": "indices.activity", "GET /indices/ihsg/flow": "indices.ihsg_flow", "GET /indices/ihsg/contributors": "indices.ihsg_contributors", "GET /indices/ihsg/sectors": "indices.ihsg_sectors", "GET /indices/ihsg/sectors/rotation": "indices.ihsg_sectors_rotation", "GET /indices/ihsg/clusters": "indices.ihsg_clusters", "GET /indices/ptb": "indices.ptb", "GET /indices/ptb/history": "indices.ptb_history", "GET /stocks/{symbol}/profile": "stocks.profile", "GET /stocks/{symbol}/quote": "stocks.quote", "GET /stocks/{symbol}/ohlcv": "stocks.ohlcv", "GET /stocks/{symbol}/corporate-actions": "stocks.corporate_actions", "GET /stocks/{symbol}/foreign-flow": "stocks.foreign_flow", "GET /stocks/{symbol}/scripless": "stocks.scripless", "GET /stocks/{symbol}/technical": "stocks.technical", "GET /stocks/{symbol}/performance": "stocks.performance", "GET /compare": "compare", "GET /stocks/{symbol}/orderbook": "stocks.orderbook", "GET /stocks/{symbol}/orderflow": "stocks.orderflow", "GET /stocks/{symbol}/trades": "stocks.trades", "GET /stocks/{symbol}/trades/summary": "stocks.trades_summary", "GET /stocks/{symbol}/flow-summary": "stocks.flow_summary", "GET /stocks/{symbol}/pressure": "stocks.pressure", "GET /stocks/{symbol}/big-trades": "stocks.big_trades", "GET /stocks/{symbol}/book-events": "stocks.book_events", "GET /stocks/{symbol}/volume-profile": "stocks.volume_profile", "GET /stocks/{symbol}/auction": "stocks.auction", "GET /stocks/{symbol}/heatmap": "stocks.heatmap", "GET /stocks/{symbol}/brokers/summary": "stocks.brokers_summary", "GET /stocks/{symbol}/brokers/net-position": "stocks.brokers_net_position", "GET /stocks/{symbol}/brokers/flow": "stocks.brokers_flow", "GET /stocks/{symbol}/brokers/inventory": "stocks.brokers_inventory", "GET /stocks/{symbol}/brokers/quadrant": "stocks.brokers_quadrant", "GET /brokers/foreign": "brokers.foreign", "GET /brokers/top": "brokers.top", "GET /brokers/{code}/activity": "brokers.activity", "GET /brokers/{code}/stalker": "brokers.stalker", "GET /brokers/{code}/quadrant": "brokers.quadrant", "GET /screener/brokers": "screener.brokers", "GET /radar/market": "radar.market", "GET /radar/anomaly": "radar.anomaly", "GET /rankings/trade-flow": "rankings.trade_flow", "GET /radar/technical": "radar.technical", "GET /picks/today": "picks.today", "GET /picks/history": "picks.history", "GET /picks/stats": "picks.stats", "POST /batch": "batch"}
