@@ -93,7 +93,7 @@ for t in ptb.stocks.trades_iter("BBCA", date="2026-11-26", fields="time,price,lo
 ### リトライと冪等性
 
 - ステータス 429、5xx（データ準備中の 503 `preparing` を含む）、ネットワークエラーは、指数バックオフ + jitter で自動的にリトライされます（`max_retries=3`）。サーバーが `Retry-After` を返した場合、SDK はその時間だけ待ちますが、`backoff_max`（デフォルト 30 秒）を超えることはありません。HTTP 202（「まだ準備できていない」）のレスポンスも同様にリトライされます。
-- すべての `POST` には `Idempotency-Key` が自動で付与され、リトライのたびに同じ key が再利用されるため、二重課金されません。自分で指定することもできます：`ptb.batch(body, idempotency_key="...")`。
+- すべての request（GET、POST、PUT、PATCH、DELETE）には `Idempotency-Key` が自動で付与され、リトライのたびに同じ key が再利用されるため、二重課金されません。自分で指定することもできます：`ptb.batch(body, idempotency_key="...")`。
 
 ### エラー
 

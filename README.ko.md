@@ -93,7 +93,7 @@ for t in ptb.stocks.trades_iter("BBCA", date="2026-11-26", fields="time,price,lo
 ### 재시도와 멱등성
 
 - 상태 429, 5xx(데이터 준비 중의 503 `preparing` 포함), 네트워크 오류는 지수 백오프 + jitter로 자동 재시도됩니다(`max_retries=3`). 서버가 `Retry-After`를 보내면 SDK는 그만큼 기다리지만 `backoff_max`(기본 30초)를 넘지는 않습니다. HTTP 202("아직 준비되지 않음") 응답도 같은 방식으로 재시도됩니다.
-- 모든 `POST`에는 `Idempotency-Key`가 자동으로 붙고, 재시도마다 같은 key가 재사용되므로 이중 청구되지 않습니다. 직접 지정할 수도 있습니다: `ptb.batch(body, idempotency_key="...")`.
+- 모든 request(GET, POST, PUT, PATCH, DELETE)에는 `Idempotency-Key`가 자동으로 붙고, 재시도마다 같은 key가 재사용되므로 이중 청구되지 않습니다. 직접 지정할 수도 있습니다: `ptb.batch(body, idempotency_key="...")`.
 
 ### 오류
 

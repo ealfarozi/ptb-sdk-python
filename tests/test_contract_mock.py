@@ -45,8 +45,6 @@ def test_endpoint_against_mock(method, path, op):
     }
     if "requestBody" in op:
         args.append(op["requestBody"]["content"]["application/json"].get("example", {}))
-    elif method in ("POST", "PUT", "PATCH"):
-        args.append(None)  # writes always take a body; the mock rejects one the spec does not declare
     res = fn(*args, **kw)
     assert res.status == 200
     assert res.data is not None or method == "DELETE"  # DELETE /me/alerts/{id} answers data: null

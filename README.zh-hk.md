@@ -93,7 +93,7 @@ for t in ptb.stocks.trades_iter("BBCA", date="2026-11-26", fields="time,price,lo
 ### 重試及冪等性
 
 - 狀態 429、5xx（包括數據準備中時的 503 `preparing`）及網絡錯誤會自動重試（`max_retries=3`），採用指數退避 + jitter。若伺服器傳回 `Retry-After`，SDK 會等候該時間，但不超過 `backoff_max`（預設 30 秒）。HTTP 202（「尚未就緒」）回應亦以同樣方式重試。
-- 每個 `POST` 自動附帶 `Idempotency-Key`，每次重試都沿用同一個 key，因此不會重複收費。亦可自行指定：`ptb.batch(body, idempotency_key="...")`。
+- 每個 request（GET、POST、PUT、PATCH、DELETE）自動附帶 `Idempotency-Key`，每次重試都沿用同一個 key，因此不會重複收費。亦可自行指定：`ptb.batch(body, idempotency_key="...")`。
 
 ### 錯誤
 

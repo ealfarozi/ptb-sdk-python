@@ -93,7 +93,7 @@ For manual paging, send `cursor=r.next_cursor`. `r.has_more` is `True` only when
 ### Retry and idempotency
 
 - Status 429, 5xx (including 503 `preparing` while data is being prepared), and network errors are retried automatically (`max_retries=3`) with exponential backoff + jitter. If the server sends `Retry-After`, the SDK waits that long, but no longer than `backoff_max` (default 30 seconds). HTTP 202 ("not ready yet") responses are retried the same way.
-- Every `POST` automatically carries an `Idempotency-Key`, and the same key is reused on every retry so you are not billed twice. You can set it yourself: `ptb.batch(body, idempotency_key="...")`.
+- Every request (GET, POST, PUT, PATCH, DELETE) automatically carries an `Idempotency-Key`, and the same key is reused on every retry so you are not billed twice. You can set it yourself: `ptb.batch(body, idempotency_key="...")`.
 
 ### Errors
 

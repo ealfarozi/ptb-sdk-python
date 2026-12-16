@@ -96,7 +96,7 @@ Untuk paging manual, kirim `cursor=r.next_cursor`. `r.has_more` bernilai `True` 
 ### Retry dan idempotency
 
 - Status 429, 5xx (termasuk 503 `preparing` saat data sedang disiapkan), dan error jaringan diulang otomatis (`max_retries=3`) dengan backoff eksponensial + jitter. Kalau server mengirim `Retry-After`, SDK menunggu selama itu, tetapi tidak lebih dari `backoff_max` (default 30 detik). Respons HTTP 202 ("belum siap") juga diulang dengan cara yang sama.
-- Setiap `POST` otomatis membawa `Idempotency-Key`, dan kunci yang sama dipakai ulang di setiap retry sehingga tidak ditagih dobel. Bisa diisi sendiri: `ptb.batch(body, idempotency_key="...")`.
+- Setiap request (GET, POST, PUT, PATCH, DELETE) otomatis membawa `Idempotency-Key`, dan kunci yang sama dipakai ulang di setiap retry sehingga tidak ditagih dobel. Bisa diisi sendiri: `ptb.batch(body, idempotency_key="...")`.
 
 ### Error
 
@@ -181,7 +181,7 @@ print(q.data["last"], q.billing.credits_charged, q.billing.balance_after)
 - **Credits:** `r.billing` exposes the `billing` block and the `X-PTB-Credits-Charged/Remaining` headers. `r.rate_limit` exposes the `RateLimit-*` headers.
 - **ETag:** pass `if_none_match=r.etag`. A 304 sets `r.not_modified=True`, returns `data=None`, and costs 0 Kredit.
 - **Retries:** 429, 5xx (including 503 `preparing` while data is being prepared), and network errors are retried with exponential backoff and jitter. `Retry-After` is honoured, capped at `backoff_max` (default 30 s). HTTP 202 ("not ready yet") is retried the same way.
-- **Idempotency:** every `POST` gets an automatic `Idempotency-Key`, reused across retries.
+- **Idempotency:** every request (GET, POST, PUT, PATCH, DELETE) gets an automatic `Idempotency-Key`, reused across retries.
 - **Typed errors:** `InvalidParamsError`, `RangeTooLargeError`, `UnauthorizedError`, `InsufficientCreditsError`, `AccessBlockedError`, `IdempotencyInProgressError`, `SymbolNotFoundError`, `RateLimitedError`, `DataPreparingError` (503 `preparing`), `ServerError`, and `PTBConnectionError` (network failure or timeout; does not shadow the builtin `ConnectionError`), all subclasses of `PTBError`, with `code`, `docs_url`, and `request_id`.
 - **WebSocket:** `Stream` supports subscribe/unsubscribe/resume, reconnects automatically, and pings when idle. Only `trades` is resumed from the last `seq` per symbol (resent trades cost 5 Kredit per 1,000); other channels are simply re-subscribed. Per-channel rates are listed in `spec/asyncapi.json` (e.g. `picks` costs 1 Kredit per minute; `bookevents` 5 Kredit per second per symbol, with no initial data and no resume). `ptb_sdk.CHANNELS` is a tuple of channel names; `s.last_seq` and `s.connects` are read-only.
 - **Async:** `AsyncPTB` has the same API with `await`.
