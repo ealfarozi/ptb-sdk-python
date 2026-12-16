@@ -1320,6 +1320,8 @@ class QuotaAPI:
     def estimate(self, body: QuotaEstimateRequest, *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[QuotaEstimateData]:
         """POST /quota/estimate — Perkiraan biaya sebelum menarik data. Gratis, tetap tercatat di /account/usage dan Console > Pemakaian dengan kredit 0
 
+        Nilai di params boleh string, angka, atau boolean (mis. "limit": 1000 sama dengan "limit": "1000"); objek, array, dan null ditolak.
+
         **Kredit:** 0 kredit (tetap kena rate limit)
         """
         params: Dict[str, Any] = {}
@@ -2054,7 +2056,7 @@ class RootAPI:
     def batch(self, body: BatchRequest, *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[BatchData]:
         """POST /batch — Banyak request dalam satu panggilan
 
-        Biaya = jumlah biaya tiap item; batch sendiri gratis. Item hari ini untuk data Order Flow memakai aturan 5 kredit per 1.000 trade. Kredit ditahan sebesar perkiraan maksimal, item gagal 0 kredit, sisa dikembalikan. Batas item: prepaid 10, Dev 25, Pro 50, Business 100.
+        Biaya = jumlah biaya tiap item; batch sendiri gratis. Item hari ini untuk data Order Flow memakai aturan 5 kredit per 1.000 trade. Kredit ditahan sebesar perkiraan maksimal, item gagal 0 kredit, sisa dikembalikan. Batas item: prepaid 10, Dev 25, Pro 50, Business 100. Nilai di params boleh string, angka, atau boolean; objek, array, dan null ditolak.
 
         **Kredit:** Batch sendiri gratis; biaya = jumlah biaya tiap item (item gagal 0 kredit)
         """
@@ -2266,6 +2268,8 @@ class AsyncQuotaAPI:
 
     async def estimate(self, body: QuotaEstimateRequest, *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[QuotaEstimateData]:
         """POST /quota/estimate — Perkiraan biaya sebelum menarik data. Gratis, tetap tercatat di /account/usage dan Console > Pemakaian dengan kredit 0
+
+        Nilai di params boleh string, angka, atau boolean (mis. "limit": 1000 sama dengan "limit": "1000"); objek, array, dan null ditolak.
 
         **Kredit:** 0 kredit (tetap kena rate limit)
         """
@@ -3016,7 +3020,7 @@ class AsyncRootAPI:
     async def batch(self, body: BatchRequest, *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[BatchData]:
         """POST /batch — Banyak request dalam satu panggilan
 
-        Biaya = jumlah biaya tiap item; batch sendiri gratis. Item hari ini untuk data Order Flow memakai aturan 5 kredit per 1.000 trade. Kredit ditahan sebesar perkiraan maksimal, item gagal 0 kredit, sisa dikembalikan. Batas item: prepaid 10, Dev 25, Pro 50, Business 100.
+        Biaya = jumlah biaya tiap item; batch sendiri gratis. Item hari ini untuk data Order Flow memakai aturan 5 kredit per 1.000 trade. Kredit ditahan sebesar perkiraan maksimal, item gagal 0 kredit, sisa dikembalikan. Batas item: prepaid 10, Dev 25, Pro 50, Business 100. Nilai di params boleh string, angka, atau boolean; objek, array, dan null ditolak.
 
         **Kredit:** Batch sendiri gratis; biaya = jumlah biaya tiap item (item gagal 0 kredit)
         """
