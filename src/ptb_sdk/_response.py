@@ -66,3 +66,23 @@ class Response(Generic[T]):
         """
         cur = self.meta.get("next_cursor")
         return cur if self.has_more and isinstance(cur, str) and cur else None
+
+    @property
+    def live_window(self) -> Optional[Dict[str, Any]]:
+        """``meta.live_window`` for today's session on the trade endpoints, or ``None``.
+
+        Keys: ``from_seq``, ``to_seq``, ``trades`` (max 1,000), ``session_trades``,
+        ``has_older``, ``next_before_seq``. Each hit costs 5 Kredit.
+        """
+        lw = self.meta.get("live_window")
+        return lw if isinstance(lw, dict) else None
+
+    @property
+    def next_before_seq(self) -> Optional[int]:
+        """Value for ``before_seq`` to fetch the next older page of today's trades
+        (5 Kredit per page), or ``None`` when there are no older trades."""
+        lw = self.live_window
+        if not lw or lw.get("has_older") is not True:
+            return None
+        v = lw.get("next_before_seq")
+        return v if isinstance(v, int) and not isinstance(v, bool) else None

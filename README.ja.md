@@ -75,7 +75,7 @@ Journal のパスには `/` を含められ（例: `theses/<id>`、`daily/2026-1
 
 ### ページング
 
-一覧系エンドポイントは 1 ページあたり最大 1,000 行を返します。`*_iter` method は同じフィルタで `meta.next_cursor` を最後までたどります。料金は 1 ページあたり 1 クレジットですが、本日のセッションの約定データ（`trades`、`trades/summary`、`orderflow`、`big-trades`、`volume-profile`、`auction`、`flow-summary`、`pressure`）は例外です：未払いの約定 1,000 件あたり 5 クレジット（request ごとに最低 5）が課金され、支払い済みの約定はアカウント + 銘柄 + 日単位で共有されます。
+一覧系エンドポイントは 1 ページあたり最大 1,000 行を返します。`*_iter` method は同じフィルタで `meta.next_cursor` を最後までたどります。料金は 1 ページあたり 1 クレジットですが、本日のセッションの約定データ（`trades`、`trades/summary`、`orderflow`、`big-trades`、`volume-profile`、`auction`、`flow-summary`、`pressure`）は例外です：1 hit あたり 5 クレジットで、1 hit が使う約定は最大 1,000 件です（既定は直近 1,000 件、または `from_time`/`to_time` 内の直近分）。それより古い約定は `before_seq` = `r.next_before_seq` で取得し、1 ページあたり 5 クレジットです。同じ約定でも再度の hit は全額課金されます。このページングは `next_cursor` を使わないため、iterator は追跡しません。
 
 ```python
 for t in ptb.stocks.trades_iter("BBCA", date="2026-11-26", fields="time,price,lots,side"):

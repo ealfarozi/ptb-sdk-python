@@ -75,7 +75,7 @@ Journal 경로에는 `/`를 넣을 수 있으며(예: `theses/<id>`, `daily/2026
 
 ### 페이징
 
-목록 엔드포인트는 페이지당 최대 1,000행을 반환합니다. `*_iter` method는 같은 필터로 `meta.next_cursor`를 끝까지 따라갑니다. 비용은 페이지당 1 크레딧이며, 오늘 세션의 체결 데이터(`trades`, `trades/summary`, `orderflow`, `big-trades`, `volume-profile`, `auction`, `flow-summary`, `pressure`)는 예외입니다: 아직 결제되지 않은 체결 1,000건당 5 크레딧이 청구되며(request당 최소 5), 이미 결제된 체결은 계정 + 종목 + 일자 단위로 공유됩니다.
+목록 엔드포인트는 페이지당 최대 1,000행을 반환합니다. `*_iter` method는 같은 필터로 `meta.next_cursor`를 끝까지 따라갑니다. 비용은 페이지당 1 크레딧이며, 오늘 세션의 체결 데이터(`trades`, `trades/summary`, `orderflow`, `big-trades`, `volume-profile`, `auction`, `flow-summary`, `pressure`)는 예외입니다: hit당 5 크레딧이며, 한 hit는 최대 1,000건의 체결을 사용합니다(기본값은 최근 1,000건, 또는 `from_time`/`to_time` 안의 최근 체결). 더 오래된 체결은 `before_seq` = `r.next_before_seq`로 가져오며 페이지당 5 크레딧입니다. 같은 체결이라도 다시 hit하면 전액 청구됩니다. 이 페이지는 `next_cursor`를 쓰지 않으므로 iterator가 따라가지 않습니다.
 
 ```python
 for t in ptb.stocks.trades_iter("BBCA", date="2026-11-26", fields="time,price,lots,side"):
