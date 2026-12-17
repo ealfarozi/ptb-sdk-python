@@ -75,7 +75,7 @@ A journal path may contain `/` (e.g. `theses/<id>`, `daily/2026-12-16`) and is s
 
 ### Paging
 
-List endpoints return at most 1,000 rows per page. The `*_iter` methods follow `meta.next_cursor` until exhausted, with the same filters. The cost is 1 credit per page, except for today's session trade data (`trades`, `trades/summary`, `orderflow`, `big-trades`, `volume-profile`, `auction`, `flow-summary`, `pressure`): billed 5 credits per 1,000 not-yet-paid trades (minimum 5 per request), and already-paid trades are shared per account + symbol + day.
+List endpoints return at most 1,000 rows per page. The `*_iter` methods follow `meta.next_cursor` until exhausted, with the same filters. The cost is 1 credit per page, except for today's session trade data (`trades`, `trades/summary`, `orderflow`, `big-trades`, `volume-profile`, `auction`, `flow-summary`, `pressure`): 5 credits per hit. One hit uses at most 1,000 trades (default the latest 1,000, or the latest inside `from_time`/`to_time`). Fetch older trades with `before_seq` = `r.next_before_seq` (`meta.live_window.next_before_seq`), 5 credits per page. Repeat hits are charged in full even for the same trades. These pages do not use `next_cursor`, so the iterators do not follow them.
 
 ```python
 for t in ptb.stocks.trades_iter("BBCA", date="2026-11-26", fields="time,price,lots,side"):

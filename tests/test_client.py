@@ -215,6 +215,26 @@ def test_paging_iterates_all_pages():
     assert seen == [(None, "2026-11-26"), ("c1", "2026-11-26"), ("c2", "2026-11-26")]
 
 
+def test_live_window_before_seq():
+    seen = []
+
+    def h(req):
+        seen.append(req.url.params.get("before_seq"))
+        lw = {"from_seq": 4001, "to_seq": 5000, "trades": 1000, "session_trades": 5000, "has_older": True, "next_before_seq": 4001}
+        return ok([], {"live_window": lw})
+
+    r = make(h).stocks.trades("BBCA", before_seq=5001)
+    assert seen == ["5001"]
+    assert r.live_window is not None and r.live_window["trades"] == 1000
+    assert r.next_before_seq == 4001
+
+    assert (
+        make(lambda req: ok([], {"live_window": {"has_older": False, "next_before_seq": None}})).stocks.trades("BBCA").next_before_seq
+        is None
+    )
+    assert make(lambda req: ok([])).stocks.trades("BBCA").live_window is None
+
+
 def test_network_error_retried_then_raised(monkeypatch):
     monkeypatch.setattr("ptb_sdk._client.time.sleep", lambda s: None)
 

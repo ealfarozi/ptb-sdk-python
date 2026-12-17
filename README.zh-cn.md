@@ -75,7 +75,7 @@ Journal 路径可以包含 `/`（例如 `theses/<id>`、`daily/2026-12-16`），
 
 ### 分页
 
-列表端点每页最多返回 1,000 行。`*_iter` method 以相同筛选条件跟随 `meta.next_cursor` 直到取完。每页收费 1 积分，但今日交易时段的成交数据除外（`trades`、`trades/summary`、`orderflow`、`big-trades`、`volume-profile`、`auction`、`flow-summary`、`pressure`）：每 1,000 笔未付费成交收取 5 积分（每个 request 最少 5），已付费的成交按账户 + 股票 + 日共用。
+列表端点每页最多返回 1,000 行。`*_iter` method 以相同筛选条件跟随 `meta.next_cursor` 直到取完。每页收费 1 积分，但今日交易时段的成交数据除外（`trades`、`trades/summary`、`orderflow`、`big-trades`、`volume-profile`、`auction`、`flow-summary`、`pressure`）：每次 hit 收取 5 积分，每次最多使用 1,000 笔成交（默认为最新 1,000 笔，或 `from_time`/`to_time` 内的最新成交）。更早的成交用 `before_seq` = `r.next_before_seq` 获取，每页 5 积分。重复 hit 即使成交相同也全额收费。这种分页不使用 `next_cursor`，iterator 不会跟随。
 
 ```python
 for t in ptb.stocks.trades_iter("BBCA", date="2026-11-26", fields="time,price,lots,side"):
