@@ -77,6 +77,15 @@ Journal のパスには `/` を含められ（例: `theses/<id>`、`daily/2026-1
 
 一覧系エンドポイントは 1 ページあたり最大 1,000 行を返します。`*_iter` method は同じフィルタで `meta.next_cursor` を最後までたどります。料金は 1 ページあたり 1 クレジットですが、本日のセッションの約定データ（`trades`、`trades/summary`、`orderflow`、`big-trades`、`volume-profile`、`auction`、`flow-summary`、`pressure`）は例外です：1 hit あたり 5 クレジットで、1 hit が使う約定は最大 1,000 件です（既定は直近 1,000 件、または `from_time`/`to_time` 内の直近分）。それより古い約定は `before_seq` = `r.next_before_seq` で取得し、1 ページあたり 5 クレジットです。同じ約定でも再度の hit は全額課金されます。このページングは `next_cursor` を使わないため、iterator は追跡しません。
 
+`ptb.live_windows` は本日のセッションを 1,000 件ずつ過去へさかのぼり、`before_seq` を自動で設定します。**1 ページ 5 クレジット**のため `max_pages` は必須です（1 未満は 1）。`has_older` が false、`next_before_seq` が null、上限到達、または `live_window` のない応答（終了済みセッション：1 応答のみ）で停止します。
+
+```python
+for res in ptb.live_windows("/stocks/BBCA/trades", max_pages=3):
+    print(res.live_window, len(res.data or []))  # None = finished session
+```
+
+Async: `async for res in aptb.live_windows(...)`.
+
 ```python
 for t in ptb.stocks.trades_iter("BBCA", date="2026-11-26", fields="time,price,lots,side"):
     ...

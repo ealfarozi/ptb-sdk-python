@@ -77,6 +77,15 @@ Journal 路径可以包含 `/`（例如 `theses/<id>`、`daily/2026-12-16`），
 
 列表端点每页最多返回 1,000 行。`*_iter` method 以相同筛选条件跟随 `meta.next_cursor` 直到取完。每页收费 1 积分，但今日交易时段的成交数据除外（`trades`、`trades/summary`、`orderflow`、`big-trades`、`volume-profile`、`auction`、`flow-summary`、`pressure`）：每次 hit 收取 5 积分，每次最多使用 1,000 笔成交（默认为最新 1,000 笔，或 `from_time`/`to_time` 内的最新成交）。更早的成交用 `before_seq` = `r.next_before_seq` 获取，每页 5 积分。重复 hit 即使成交相同也全额收费。这种分页不使用 `next_cursor`，iterator 不会跟随。
 
+`ptb.live_windows` 按每 1,000 笔成交的窗口向前回溯今日时段，并自动填入 `before_seq`。**每页 5 积分**，因此必须设置 `max_pages`（小于 1 视为 1）。当 `has_older` 为 false、`next_before_seq` 为 null、达到上限，或响应没有 `live_window`（已结束时段：只返回一个响应）时停止。
+
+```python
+for res in ptb.live_windows("/stocks/BBCA/trades", max_pages=3):
+    print(res.live_window, len(res.data or []))  # None = finished session
+```
+
+Async: `async for res in aptb.live_windows(...)`.
+
 ```python
 for t in ptb.stocks.trades_iter("BBCA", date="2026-11-26", fields="time,price,lots,side"):
     ...
