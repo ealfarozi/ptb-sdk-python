@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.3 — 2026-12-18
+
+- New `PTB.live_windows(path, params=None, *, max_pages, idempotency_key=None)` generator of `Response` (and `AsyncPTB.live_windows` async generator) that walks today's session backwards over `meta.live_window`, setting `before_seq = next_before_seq` on each request. Every page is a 5 Kredit hit, so `max_pages` is a required keyword (values below 1 mean 1). Stops when `has_older` is false, `next_before_seq` is null, the cap is reached, or the response has no `live_window` (finished session: that one response is yielded). `idempotency_key` is sent per page as `f"{key}:{page}"`.
+
 ## 0.4.2 — 2026-12-17
 
 - Live REST billed per hit: today's session on `trades`, `trades/summary`, `orderflow`, `big-trades`, `volume-profile`, `auction`, `flow-summary` and `pressure` costs a flat 5 Kredit per hit and uses at most 1,000 trades (default the latest; or the latest inside `from_time`/`to_time`). Repeat hits are charged in full; there is no more "already paid" deduction. Book events today: 5 Kredit per hit. Finished sessions stay 1 Kredit per page; WebSocket is unchanged.

@@ -191,6 +191,17 @@ class SyncTransport(_Base):
                 return
             p["cursor"] = cur
 
+    def live_windows(self, path: str, params: Mapping[str, Any], max_pages: int, idempotency_key: Optional[str]) -> Iterator[Response[Any]]:
+        p = dict(params)
+        for page in range(max(1, int(max_pages))):
+            key = f"{idempotency_key}:{page}" if idempotency_key else None
+            res = self.request("GET", path, p, idempotency_key=key)
+            yield res
+            nxt = res.next_before_seq
+            if nxt is None:
+                return
+            p["before_seq"] = nxt
+
     def close(self) -> None:
         self._http.close()
 
@@ -242,6 +253,19 @@ class AsyncTransport(_Base):
                 return
             p["cursor"] = cur
 
+    async def live_windows(
+        self, path: str, params: Mapping[str, Any], max_pages: int, idempotency_key: Optional[str]
+    ) -> AsyncIterator[Response[Any]]:
+        p = dict(params)
+        for page in range(max(1, int(max_pages))):
+            key = f"{idempotency_key}:{page}" if idempotency_key else None
+            res = await self.request("GET", path, p, idempotency_key=key)
+            yield res
+            nxt = res.next_before_seq
+            if nxt is None:
+                return
+            p["before_seq"] = nxt
+
     async def aclose(self) -> None:
         await self._http.aclose()
 
@@ -285,6 +309,31 @@ class PTB(_Endpoints):
     def raw(self, method: str, path: str, params: Optional[Mapping[str, Any]] = None) -> httpx.Response:
         """Unparsed response (no JSON parsing). No retries."""
         return self._transport.raw(method, path, params)
+
+    def live_windows(
+        self,
+        path: str,
+        params: Optional[Mapping[str, Any]] = None,
+        *,
+        max_pages: int,
+        idempotency_key: Optional[str] = None,
+    ) -> Iterator[Response[Any]]:
+        """Walk today's session backwards, one live window (at most 1,000 trades) per page.
+
+        For the trade endpoints that return ``meta.live_window``: ``/stocks/{symbol}/trades``,
+        ``trades/summary``, ``orderflow``, ``big-trades``, ``volume-profile``, ``auction``,
+        ``flow-summary`` and ``pressure``.
+
+        **Cost:** every page is a separate 5 Kredit hit, so ``max_pages`` is required (values below 1
+        mean 1). Each next page repeats the request with ``before_seq = meta.live_window.next_before_seq``.
+        Stops after ``max_pages``, when ``has_older`` is false or ``next_before_seq`` is null, or when the
+        response has no ``live_window`` (finished session: that one response is yielded; use the
+        ``*_iter`` methods for its ``next_cursor`` pages). ``idempotency_key`` is sent as ``f"{key}:{page}"``.
+
+        >>> for res in ptb.live_windows("/stocks/BBCA/trades", max_pages=3):
+        ...     print(res.live_window, len(res.data or []))
+        """
+        return self._transport.live_windows(path, params or {}, max_pages, idempotency_key)
 
     def close(self) -> None:
         self._transport.close()
@@ -330,6 +379,31 @@ class AsyncPTB(_AsyncEndpoints):
 
     async def raw(self, method: str, path: str, params: Optional[Mapping[str, Any]] = None) -> httpx.Response:
         return await self._transport.raw(method, path, params)
+
+    def live_windows(
+        self,
+        path: str,
+        params: Optional[Mapping[str, Any]] = None,
+        *,
+        max_pages: int,
+        idempotency_key: Optional[str] = None,
+    ) -> AsyncIterator[Response[Any]]:
+        """Walk today's session backwards, one live window (at most 1,000 trades) per page.
+
+        For the trade endpoints that return ``meta.live_window``: ``/stocks/{symbol}/trades``,
+        ``trades/summary``, ``orderflow``, ``big-trades``, ``volume-profile``, ``auction``,
+        ``flow-summary`` and ``pressure``.
+
+        **Cost:** every page is a separate 5 Kredit hit, so ``max_pages`` is required (values below 1
+        mean 1). Each next page repeats the request with ``before_seq = meta.live_window.next_before_seq``.
+        Stops after ``max_pages``, when ``has_older`` is false or ``next_before_seq`` is null, or when the
+        response has no ``live_window`` (finished session: that one response is yielded; use the
+        ``*_iter`` methods for its ``next_cursor`` pages). ``idempotency_key`` is sent as ``f"{key}:{page}"``.
+
+        >>> async for res in ptb.live_windows("/stocks/BBCA/trades", max_pages=3):
+        ...     print(res.live_window, len(res.data or []))
+        """
+        return self._transport.live_windows(path, params or {}, max_pages, idempotency_key)
 
     async def aclose(self) -> None:
         await self._transport.aclose()

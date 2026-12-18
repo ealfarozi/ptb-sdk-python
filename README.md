@@ -80,6 +80,15 @@ Path jurnal boleh berisi `/` (mis. `theses/<id>`, `daily/2026-12-16`) dan dikiri
 
 Endpoint daftar mengembalikan maksimal 1.000 baris per halaman. Method `*_iter` mengikuti `meta.next_cursor` sampai habis dengan filter yang sama. Biayanya 1 Kredit per halaman, kecuali data trade sesi hari ini (`trades`, `trades/summary`, `orderflow`, `big-trades`, `volume-profile`, `auction`, `flow-summary`, `pressure`): 5 Kredit per hit. Satu hit memakai maksimal 1.000 trade (default 1.000 trade terakhir, atau yang terakhir di dalam `from_time`/`to_time`). Trade lebih lama diambil dengan `before_seq` = `r.next_before_seq` (`meta.live_window.next_before_seq`), 5 Kredit per halaman. Hit ulang tetap ditagih penuh walau trade-nya sama. Halaman ini tidak lewat `next_cursor`, jadi `*Iter`/`*_iter` tidak mengikutinya.
 
+`ptb.live_windows` menelusuri sesi hari ini mundur per jendela 1.000 trade dengan mengisi `before_seq` otomatis. **Setiap halaman 5 Kredit**, jadi batas `max_pages` wajib diisi (di bawah 1 dianggap 1). Berhenti saat `has_older` false, `next_before_seq` null, batas tercapai, atau respons tanpa `live_window` (sesi selesai: satu respons saja).
+
+```python
+for res in ptb.live_windows("/stocks/BBCA/trades", max_pages=3):
+    print(res.live_window, len(res.data or []))  # None = sesi selesai
+```
+
+Versi async: `async for res in aptb.live_windows(...)`.
+
 ```python
 for t in ptb.stocks.trades_iter("BBCA", date="2026-11-26", fields="time,price,lots,side"):
     ...
@@ -177,7 +186,7 @@ print(q.data["last"], q.billing.credits_charged, q.billing.balance_after)
 
 - **Every `/v1` endpoint** as a typed method, grouped by path prefix (`ptb.stocks.*`, `ptb.market.*`, `ptb.indices.*`, ...). 86 operations. `from` is spelled `from_`. `batch` / `quota.estimate` bodies are typed (`BatchRequest`, `QuotaEstimateRequest`, `RequestItem`); `batch` returns `Response[BatchData]`.
 - **Dates** are always ISO 8601 strings, in parameters and responses. This is permanent; the SDK will not convert them to `datetime`.
-- **Paging:** `*_iter` methods follow `meta.next_cursor` only while `meta.has_more` is true (`r.has_more`; missing means `False`) (1,000 rows and 1 Kredit per page) with the same filters. Exception: today's trade data (`trades`, `trades/summary`, `orderflow`, `big-trades`, `volume-profile`, `auction`, `flow-summary`, `pressure`) costs 5 Kredit per hit and uses at most 1,000 trades; older trades page backwards with `before_seq` = `r.next_before_seq` (`meta.live_window.next_before_seq`) (5 Kredit per page, not followed by the iterators). Repeat hits are charged in full.
+- **Paging:** `*_iter` methods follow `meta.next_cursor` only while `meta.has_more` is true (`r.has_more`; missing means `False`) (1,000 rows and 1 Kredit per page) with the same filters. Exception: today's trade data (`trades`, `trades/summary`, `orderflow`, `big-trades`, `volume-profile`, `auction`, `flow-summary`, `pressure`) costs 5 Kredit per hit and uses at most 1,000 trades; older trades page backwards with `before_seq` = `r.next_before_seq` (`meta.live_window.next_before_seq`) (5 Kredit per page, not followed by the iterators; use `ptb.live_windows(path, params, max_pages=N)` to walk them with an explicit page cap). Repeat hits are charged in full.
 - **Credits:** `r.billing` exposes the `billing` block and the `X-PTB-Credits-Charged/Remaining` headers. `r.rate_limit` exposes the `RateLimit-*` headers.
 - **ETag:** pass `if_none_match=r.etag`. A 304 sets `r.not_modified=True`, returns `data=None`, and costs 0 Kredit.
 - **Retries:** 429, 5xx (including 503 `preparing` while data is being prepared), and network errors are retried with exponential backoff and jitter. `Retry-After` is honoured, capped at `backoff_max` (default 30 s). HTTP 202 ("not ready yet") is retried the same way.

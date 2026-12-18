@@ -77,6 +77,15 @@ Journal 경로에는 `/`를 넣을 수 있으며(예: `theses/<id>`, `daily/2026
 
 목록 엔드포인트는 페이지당 최대 1,000행을 반환합니다. `*_iter` method는 같은 필터로 `meta.next_cursor`를 끝까지 따라갑니다. 비용은 페이지당 1 크레딧이며, 오늘 세션의 체결 데이터(`trades`, `trades/summary`, `orderflow`, `big-trades`, `volume-profile`, `auction`, `flow-summary`, `pressure`)는 예외입니다: hit당 5 크레딧이며, 한 hit는 최대 1,000건의 체결을 사용합니다(기본값은 최근 1,000건, 또는 `from_time`/`to_time` 안의 최근 체결). 더 오래된 체결은 `before_seq` = `r.next_before_seq`로 가져오며 페이지당 5 크레딧입니다. 같은 체결이라도 다시 hit하면 전액 청구됩니다. 이 페이지는 `next_cursor`를 쓰지 않으므로 iterator가 따라가지 않습니다.
 
+`ptb.live_windows`는 오늘 세션을 1,000건 단위로 과거 방향으로 순회하며 `before_seq`를 자동으로 채웁니다. **페이지당 5 크레딧**이므로 `max_pages`는 필수입니다(1 미만은 1). `has_older`가 false, `next_before_seq`가 null, 상한 도달, 또는 `live_window`가 없는 응답(종료된 세션: 응답 1개)에서 멈춥니다.
+
+```python
+for res in ptb.live_windows("/stocks/BBCA/trades", max_pages=3):
+    print(res.live_window, len(res.data or []))  # None = finished session
+```
+
+Async: `async for res in aptb.live_windows(...)`.
+
 ```python
 for t in ptb.stocks.trades_iter("BBCA", date="2026-11-26", fields="time,price,lots,side"):
     ...
