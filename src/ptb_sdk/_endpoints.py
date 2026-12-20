@@ -700,14 +700,14 @@ class StocksSymbolQuoteData(TypedDict, total=False):
 class StocksSymbolOhlcvDataItem(TypedDict, total=False):
     change: int  # close − prev (Rp); 0 bila prev 0
     change_pct: float  # Perubahan close terhadap prev (%, 2 desimal); 0 bila prev 0
-    close: int  # Harga penutupan; untuk sesi berjalan = harga terakhir (Rp)
-    date: str  # Tanggal sesi bursa, WIB (YYYY-MM-DD)
+    close: int  # Harga penutupan; untuk sesi berjalan = harga terakhir (Rp). 1w/1mo: close hari bursa terakhir periode
+    date: str  # Tanggal sesi bursa, WIB (YYYY-MM-DD). 1w/1mo: hari bursa terakhir periode
     freq: int  # Frekuensi: jumlah transaksi (kali)
     high: int  # Harga tertinggi (Rp)
     low: int  # Harga terendah (Rp)
     open: int  # Harga pembukaan (Rp)
-    prev: int  # Harga penutupan sesi sebelumnya (Rp)
-    value: int  # Nilai transaksi (Rp)
+    prev: int  # Harga penutupan sebelum sesi/periode (Rp)
+    value: int  # Nilai transaksi (Rp). 1w/1mo: jumlah semua hari periode
     volume_lots: int  # Volume transaksi di papan yang diminta (lot; 1 lot = 100 lembar)
 
 class StocksSymbolCorporateActionsDataItem(TypedDict, total=False):
@@ -1810,15 +1810,15 @@ class StocksAPI:
         params: Dict[str, Any] = {"fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/quote", params, if_none_match=if_none_match)
 
-    def ohlcv(self, symbol: str, *, interval: Optional[Literal["1d"]] = None, from_: Optional[str] = None, to: Optional[str] = None, board: Optional[Literal["RG", "NG", "TN"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolOhlcvDataItem]]:
-        """GET /stocks/{symbol}/ohlcv — Candle harian / intraday
+    def ohlcv(self, symbol: str, *, interval: Optional[Literal["1d", "1w", "1mo"]] = None, from_: Optional[str] = None, to: Optional[str] = None, board: Optional[Literal["RG", "NG", "TN"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolOhlcvDataItem]]:
+        """GET /stocks/{symbol}/ohlcv — Candle harian, mingguan, bulanan
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
         params: Dict[str, Any] = {"interval": interval, "from": from_, "to": to, "board": board, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/ohlcv", params, if_none_match=if_none_match)
 
-    def ohlcv_iter(self, symbol: str, *, interval: Optional[Literal["1d"]] = None, from_: Optional[str] = None, to: Optional[str] = None, board: Optional[Literal["RG", "NG", "TN"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[StocksSymbolOhlcvDataItem]:
+    def ohlcv_iter(self, symbol: str, *, interval: Optional[Literal["1d", "1w", "1mo"]] = None, from_: Optional[str] = None, to: Optional[str] = None, board: Optional[Literal["RG", "NG", "TN"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> Iterator[StocksSymbolOhlcvDataItem]:
         """Iterate every row of :meth:`ohlcv` across all pages (1 Kredit per page)."""
         params: Dict[str, Any] = {"interval": interval, "from": from_, "to": to, "board": board, "limit": limit, "fields": fields}
         yield from self._t.paginate(f"/stocks/{symbol}/ohlcv", params)
@@ -2775,15 +2775,15 @@ class AsyncStocksAPI:
         params: Dict[str, Any] = {"fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/quote", params, if_none_match=if_none_match)
 
-    async def ohlcv(self, symbol: str, *, interval: Optional[Literal["1d"]] = None, from_: Optional[str] = None, to: Optional[str] = None, board: Optional[Literal["RG", "NG", "TN"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolOhlcvDataItem]]:
-        """GET /stocks/{symbol}/ohlcv — Candle harian / intraday
+    async def ohlcv(self, symbol: str, *, interval: Optional[Literal["1d", "1w", "1mo"]] = None, from_: Optional[str] = None, to: Optional[str] = None, board: Optional[Literal["RG", "NG", "TN"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolOhlcvDataItem]]:
+        """GET /stocks/{symbol}/ohlcv — Candle harian, mingguan, bulanan
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
         params: Dict[str, Any] = {"interval": interval, "from": from_, "to": to, "board": board, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/ohlcv", params, if_none_match=if_none_match)
 
-    async def ohlcv_iter(self, symbol: str, *, interval: Optional[Literal["1d"]] = None, from_: Optional[str] = None, to: Optional[str] = None, board: Optional[Literal["RG", "NG", "TN"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[StocksSymbolOhlcvDataItem]:
+    async def ohlcv_iter(self, symbol: str, *, interval: Optional[Literal["1d", "1w", "1mo"]] = None, from_: Optional[str] = None, to: Optional[str] = None, board: Optional[Literal["RG", "NG", "TN"]] = None, limit: Optional[int] = None, fields: Optional[str] = None) -> AsyncIterator[StocksSymbolOhlcvDataItem]:
         """Iterate every row of :meth:`ohlcv` across all pages (1 Kredit per page)."""
         params: Dict[str, Any] = {"interval": interval, "from": from_, "to": to, "board": board, "limit": limit, "fields": fields}
         async for row in self._t.paginate(f"/stocks/{symbol}/ohlcv", params):

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `stocks.ohlcv`: `interval` now accepts `1w` (weekly) and `1mo` (monthly) besides `1d`. Weekly/monthly rows add `start` (first trading day) and `days` (trading days); `date` is the period's last trading day, `prev` the close before it, `value` the sum over the period. Range per request: up to 730 days (1w) or 1,830 days (1mo). Spec synced with the PTB Public API.
+
 ## 0.4.3 — 2026-12-18
 
 - New `PTB.live_windows(path, params=None, *, max_pages, idempotency_key=None)` generator of `Response` (and `AsyncPTB.live_windows` async generator) that walks today's session backwards over `meta.live_window`, setting `before_seq = next_before_seq` on each request. Every page is a 5 Kredit hit, so `max_pages` is a required keyword (values below 1 mean 1). Stops when `has_older` is false, `next_before_seq` is null, the cap is reached, or the response has no `live_window` (finished session: that one response is yielded). `idempotency_key` is sent per page as `f"{key}:{page}"`.
