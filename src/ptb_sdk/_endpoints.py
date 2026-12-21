@@ -2026,7 +2026,7 @@ class StocksAPI:
     def brokers_summary(self, symbol: str, *, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, from_: Optional[str] = None, to: Optional[str] = None, investor: Optional[Literal["all", "foreign", "domestic"]] = None, brokers: Optional[str] = None, side: Optional[Literal["both", "buy", "sell"]] = None, top: Optional[int] = None, board: Optional[Literal["RG"]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBrokersSummaryData]:
         """GET /stocks/{symbol}/brokers/summary — Broker summary
 
-        Hanya sesi yang sudah selesai (kode broker tidak dibuka saat sesi berjalan). Rentang maks 366 hari. Hanya papan reguler (RG), lihat `meta.board`.
+        Hanya sesi yang sudah selesai (kode broker tidak dibuka saat sesi berjalan). Rentang maks 366 hari. Hanya papan reguler (RG), lihat `meta.board`. Data broker suatu sesi tersedia setelah file akhir hari masuk (sekitar 17.00–17.45 WIB). Bila rentang mencakup hari yang belum tersedia, jawaban berakhir di sesi terakhir yang tersedia: `meta.as_of` = sesi terakhir yang dihitung, `meta.fallback_latest` = true bila hari bursa yang diminta belum tersedia.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
@@ -2051,7 +2051,7 @@ class StocksAPI:
     def brokers_flow(self, symbol: str, *, date: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, from_: Optional[str] = None, to: Optional[str] = None, top: Optional[int] = None, board: Optional[Literal["RG"]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBrokersFlowData]:
         """GET /stocks/{symbol}/brokers/flow — Broker Flow: net per broker, fase, Foreign Broker vs broker lain
 
-        Hanya papan reguler (RG), lihat `meta.board`.
+        Hanya papan reguler (RG), lihat `meta.board`. Data broker suatu sesi tersedia setelah file akhir hari masuk (sekitar 17.00–17.45 WIB). Bila rentang mencakup hari yang belum tersedia, jawaban berakhir di sesi terakhir yang tersedia: `meta.as_of` = sesi terakhir yang dihitung, `meta.fallback_latest` = true bila hari bursa yang diminta belum tersedia.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
@@ -2998,7 +2998,7 @@ class AsyncStocksAPI:
     async def brokers_summary(self, symbol: str, *, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, from_: Optional[str] = None, to: Optional[str] = None, investor: Optional[Literal["all", "foreign", "domestic"]] = None, brokers: Optional[str] = None, side: Optional[Literal["both", "buy", "sell"]] = None, top: Optional[int] = None, board: Optional[Literal["RG"]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBrokersSummaryData]:
         """GET /stocks/{symbol}/brokers/summary — Broker summary
 
-        Hanya sesi yang sudah selesai (kode broker tidak dibuka saat sesi berjalan). Rentang maks 366 hari. Hanya papan reguler (RG), lihat `meta.board`.
+        Hanya sesi yang sudah selesai (kode broker tidak dibuka saat sesi berjalan). Rentang maks 366 hari. Hanya papan reguler (RG), lihat `meta.board`. Data broker suatu sesi tersedia setelah file akhir hari masuk (sekitar 17.00–17.45 WIB). Bila rentang mencakup hari yang belum tersedia, jawaban berakhir di sesi terakhir yang tersedia: `meta.as_of` = sesi terakhir yang dihitung, `meta.fallback_latest` = true bila hari bursa yang diminta belum tersedia.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
@@ -3024,7 +3024,7 @@ class AsyncStocksAPI:
     async def brokers_flow(self, symbol: str, *, date: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, from_: Optional[str] = None, to: Optional[str] = None, top: Optional[int] = None, board: Optional[Literal["RG"]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBrokersFlowData]:
         """GET /stocks/{symbol}/brokers/flow — Broker Flow: net per broker, fase, Foreign Broker vs broker lain
 
-        Hanya papan reguler (RG), lihat `meta.board`.
+        Hanya papan reguler (RG), lihat `meta.board`. Data broker suatu sesi tersedia setelah file akhir hari masuk (sekitar 17.00–17.45 WIB). Bila rentang mencakup hari yang belum tersedia, jawaban berakhir di sesi terakhir yang tersedia: `meta.as_of` = sesi terakhir yang dihitung, `meta.fallback_latest` = true bila hari bursa yang diminta belum tersedia.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
