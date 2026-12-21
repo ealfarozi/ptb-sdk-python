@@ -142,7 +142,8 @@ class MeEpisodesDataBarsItem(TypedDict, total=False):
     volume: int  # Volume transaksi (lembar)
     value: int  # Nilai transaksi (Rp)
     frequency: int  # Frekuensi transaksi hari itu
-    foreignNet: int  # Net asing hari itu (Rp)
+    foreignNet: int  # Net Foreign Investor hari itu (Rp)
+    foreignInvestorNet: int  # Net Foreign Investor hari itu (Rp); nama baru dari foreignNet
 
 class MeEpisodesIdRevealData(TypedDict, total=False):
     episodeId: str  # ID soal
@@ -173,9 +174,10 @@ class MeEpisodesIdRevealDataResultProcess(TypedDict, total=False):
 class MeEpisodesIdRevealDataResultProcessEvidence(TypedDict, total=False):
     trendVsMa20Pct: float  # Jarak harga ke MA20 (%)
     momentum5Pct: float  # Perubahan 5 sesi (%)
-    foreignNet5: int  # Net asing 5 sesi (Rp)
+    foreignNet5: int  # Net Foreign Investor 5 sesi (Rp)
     valueRatio: float  # Nilai transaksi dibanding rata-rata
     bias: str  # Arah yang didukung bukti
+    foreignInvestorNet5: int  # Net Foreign Investor 5 sesi (Rp); nama baru dari foreignNet5
 
 class MeEpisodesIdRevealDataFutureItem(TypedDict, total=False):
     date: str  # Tanggal sesi bursa, WIB (YYYY-MM-DD)
@@ -186,7 +188,8 @@ class MeEpisodesIdRevealDataFutureItem(TypedDict, total=False):
     volume: int  # Volume transaksi (lembar)
     value: int  # Nilai transaksi (Rp)
     frequency: int  # Frekuensi transaksi hari itu
-    foreignNet: int  # Net asing hari itu (Rp)
+    foreignNet: int  # Net Foreign Investor hari itu (Rp)
+    foreignInvestorNet: int  # Net Foreign Investor hari itu (Rp); nama baru dari foreignNet
 
 class MeJournalPathData(TypedDict, total=False):
     items: List[str]  # Entri jurnal sesuai sumber yang diminta
@@ -261,7 +264,8 @@ class ReferenceStocksDataItem(TypedDict, total=False):
 class ReferenceBrokersDataItem(TypedDict, total=False):
     code: str  # Kode broker
     name: str  # Nama anggota bursa
-    type: str  # foreign = broker asing, local = broker lokal
+    type: str  # foreign = Foreign Broker (daftar FOREIGN_BROKER), local = bukan Foreign Broker
+    is_foreign_broker: bool  # true bila kode ada di daftar Foreign Broker (FOREIGN_BROKER); nama baru dari is_foreign
 
 class ReferenceIndicesDataItem(TypedDict, total=False):
     code: str  # Kode indeks yang punya data di sesi terakhir; komposit ditulis IHSG
@@ -386,97 +390,116 @@ class MarketNetFlowDataRowsItem(TypedDict, total=False):
     symbol: str  # Kode saham BEI (4 huruf)
 
 class MarketForeignFlowData(TypedDict, total=False):
-    history: List[MarketForeignFlowDataHistoryItem]  # Net asing seluruh pasar per sesi dalam rentang, terbaru dulu
+    history: List[MarketForeignFlowDataHistoryItem]  # Net Foreign Investor seluruh pasar per sesi dalam rentang, terbaru dulu
     monthly: MarketForeignFlowDataMonthly  # Akumulasi 20 sesi terbaru dalam rentang
     period: MarketForeignFlowDataPeriod  # Akumulasi seluruh sesi dalam rentang
     to: str  # Akhir rentang yang dipakai (YYYY-MM-DD)
     today: MarketForeignFlowDataToday  # Sesi terbaru dalam rentang (bukan selalu hari ini); date null dan nilai 0 bila rentang kosong
-    top_accumulation: List[MarketForeignFlowDataTopAccumulationItem]  # Maks 10 saham dengan net beli asing papan reguler terbesar di rentang
-    top_distribution: List[MarketForeignFlowDataTopDistributionItem]  # Maks 10 saham dengan net jual asing papan reguler terbesar di rentang
+    top_accumulation: List[MarketForeignFlowDataTopAccumulationItem]  # Maks 10 saham dengan net beli Foreign Investor papan reguler terbesar di rentang
+    top_distribution: List[MarketForeignFlowDataTopDistributionItem]  # Maks 10 saham dengan net jual Foreign Investor papan reguler terbesar di rentang
     weekly: MarketForeignFlowDataWeekly  # Akumulasi 5 sesi terbaru dalam rentang
 
 class MarketForeignFlowDataHistoryItem(TypedDict, total=False):
     date: str  # Tanggal sesi bursa, WIB (YYYY-MM-DD)
-    net_nego: int  # Net asing papan negosiasi sesi itu (Rp)
-    net_regular: int  # Net asing papan reguler sesi itu (Rp)
-    net_value: int  # Net asing sesi itu, papan reguler + negosiasi: nilai beli asing − jual asing (Rp)
+    net_nego: int  # Net Foreign Investor papan negosiasi sesi itu (Rp)
+    net_regular: int  # Net Foreign Investor papan reguler sesi itu (Rp)
+    net_value: int  # Net Foreign Investor sesi itu, papan reguler + negosiasi: nilai beli − jual Foreign Investor (Rp)
 
 class MarketForeignFlowDataMonthly(TypedDict, total=False):
     days: int  # Jumlah sesi yang dijumlahkan (maks 20)
-    net_value: int  # Jumlah net asing (RG + NG) 20 sesi terbaru dalam rentang (Rp)
+    net_value: int  # Jumlah net Foreign Investor (RG + NG) 20 sesi terbaru dalam rentang (Rp)
 
 class MarketForeignFlowDataPeriod(TypedDict, total=False):
     days: int  # Jumlah sesi bursa dalam rentang
-    net_value: int  # Jumlah net asing (RG + NG) seluruh rentang (Rp)
+    net_value: int  # Jumlah net Foreign Investor (RG + NG) seluruh rentang (Rp)
 
 class MarketForeignFlowDataToday(TypedDict, total=False):
     date: str  # Tanggal sesi bursa, WIB (YYYY-MM-DD)
-    net_nego: int  # Net asing papan negosiasi sesi itu (Rp)
-    net_regular: int  # Net asing papan reguler sesi itu (Rp)
-    net_value: int  # Net asing sesi itu, papan reguler + negosiasi: nilai beli asing − jual asing (Rp)
+    net_nego: int  # Net Foreign Investor papan negosiasi sesi itu (Rp)
+    net_regular: int  # Net Foreign Investor papan reguler sesi itu (Rp)
+    net_value: int  # Net Foreign Investor sesi itu, papan reguler + negosiasi: nilai beli − jual Foreign Investor (Rp)
 
 class MarketForeignFlowDataTopAccumulationItem(TypedDict, total=False):
     change_pct: float  # Perubahan harga penutupan sesi terakhir rentang terhadap prev (%); tidak ada bila saham tanpa data harian sesi itu
     code: str  # Kode saham BEI (4 huruf), kecuali disebut lain
     name: str  # Nama emiten; string kosong bila tidak ada di daftar saham
     price: int  # Harga penutupan papan reguler pada sesi terakhir rentang (Rp); tidak ada bila saham tanpa data harian sesi itu
-    value: int  # Net beli asing kumulatif saham ini di seluruh rentang (Rp, positif)
+    value: int  # Net beli Foreign Investor kumulatif saham ini di seluruh rentang (Rp, positif)
 
 class MarketForeignFlowDataTopDistributionItem(TypedDict, total=False):
     change_pct: float  # Perubahan harga penutupan sesi terakhir rentang terhadap prev (%); tidak ada bila saham tanpa data harian sesi itu
     code: str  # Kode saham BEI (4 huruf), kecuali disebut lain
     name: str  # Nama emiten; string kosong bila tidak ada di daftar saham
     price: int  # Harga penutupan papan reguler pada sesi terakhir rentang (Rp); tidak ada bila saham tanpa data harian sesi itu
-    value: int  # Net jual asing kumulatif saham ini di seluruh rentang, ditulis positif (Rp)
+    value: int  # Net jual Foreign Investor kumulatif saham ini di seluruh rentang, ditulis positif (Rp)
 
 class MarketForeignFlowDataWeekly(TypedDict, total=False):
     days: int  # Jumlah sesi yang dijumlahkan (maks 5)
-    net_value: int  # Jumlah net asing (RG + NG) 5 sesi terbaru dalam rentang (Rp)
+    net_value: int  # Jumlah net Foreign Investor (RG + NG) 5 sesi terbaru dalam rentang (Rp)
 
 class MarketForeignFlowStocksDataItem(TypedDict, total=False):
     code: str  # Kode saham BEI (4 huruf), kecuali disebut lain
-    foreign_buy: int  # Nilai beli investor asing di papan `meta.board` pada sesi itu (Rp)
-    foreign_net: int  # foreign_buy − foreign_sell (Rp); positif = net beli asing
-    foreign_sell: int  # Nilai jual investor asing di papan `meta.board` pada sesi itu (Rp)
+    foreign_buy: int  # Nilai beli Foreign Investor di papan `meta.board` pada sesi itu (Rp)
+    foreign_net: int  # foreign_buy − foreign_sell (Rp); positif = net beli Foreign Investor
+    foreign_sell: int  # Nilai jual Foreign Investor di papan `meta.board` pada sesi itu (Rp)
+    foreign_investor_buy: int  # Nilai beli Foreign Investor (Rp); nama baru dari foreign_buy
+    foreign_investor_sell: int  # Nilai jual Foreign Investor (Rp); nama baru dari foreign_sell
+    foreign_investor_net: int  # Beli − jual Foreign Investor (Rp); nama baru dari foreign_net
 
 class MarketFlowData(TypedDict, total=False):
     aggression_net: int  # haka_value − haki_value (Rp); null bila data agresi tidak tersedia
     date: str  # Tanggal sesi yang diminta (YYYY-MM-DD)
-    foreign_history: List[MarketFlowDataForeignHistoryItem]  # Net asing per sesi, hingga 20 sesi terbaru dalam 30 hari kalender s.d. date, terbaru dulu
-    foreign_month: int  # Jumlah net asing (RG + NG) hingga 20 sesi terbaru dalam 30 hari kalender s.d. date (Rp)
-    foreign_today: MarketFlowDataForeignToday  # Net asing seluruh pasar sesi terbaru ≤ date (RG + NG)
-    foreign_week: int  # Jumlah net asing (RG + NG) 5 sesi terbaru s.d. date (Rp)
+    foreign_history: List[MarketFlowDataForeignHistoryItem]  # Net Foreign Investor per sesi, hingga 20 sesi terbaru dalam 30 hari kalender s.d. date, terbaru dulu
+    foreign_month: int  # Jumlah net Foreign Investor (RG + NG) hingga 20 sesi terbaru dalam 30 hari kalender s.d. date (Rp)
+    foreign_today: MarketFlowDataForeignToday  # Net Foreign Investor seluruh pasar sesi terbaru ≤ date (RG + NG)
+    foreign_week: int  # Jumlah net Foreign Investor (RG + NG) 5 sesi terbaru s.d. date (Rp)
     haka_value: int  # Σ nilai HAKA saham dalam universe sepanjang sesi (Rp); null bila data agresi tidak tersedia
     haki_value: int  # Σ nilai HAKI saham dalam universe sepanjang sesi (Rp); null bila data agresi tidak tersedia
-    top_accumulation: List[MarketFlowDataTopAccumulationItem]  # Maks 10 saham dengan net beli asing papan reguler terbesar dalam 30 hari kalender s.d. date
-    top_distribution: List[MarketFlowDataTopDistributionItem]  # Maks 10 saham dengan net jual asing papan reguler terbesar dalam 30 hari kalender s.d. date
+    top_accumulation: List[MarketFlowDataTopAccumulationItem]  # Maks 10 saham dengan net beli Foreign Investor papan reguler terbesar dalam 30 hari kalender s.d. date
+    top_distribution: List[MarketFlowDataTopDistributionItem]  # Maks 10 saham dengan net jual Foreign Investor papan reguler terbesar dalam 30 hari kalender s.d. date
     universe: str  # Cakupan saham untuk HAKA/HAKI: IHSG (konstituen resmi pada tanggal itu) atau MARKET (semua saham papan reguler bila daftar konstituen tidak mencakup tanggal itu); null bila data agresi tidak tersedia
+    foreign_investor_today: MarketFlowDataForeignInvestorToday  # Sama dengan foreign_today (dasar Foreign Investor)
+    foreign_investor_week: int  # Sama dengan foreign_week (net Foreign Investor 5 sesi, Rp)
+    foreign_investor_month: int  # Sama dengan foreign_month (net Foreign Investor hingga 20 sesi, Rp)
+    foreign_investor_history: List[MarketFlowDataForeignInvestorHistoryItem]  # Sama dengan foreign_history (net Foreign Investor per sesi)
 
 class MarketFlowDataForeignHistoryItem(TypedDict, total=False):
     date: str  # Tanggal sesi yang diminta (YYYY-MM-DD)
-    net_nego: int  # Net asing papan negosiasi sesi itu (Rp)
-    net_regular: int  # Net asing papan reguler sesi itu (Rp)
-    net_value: int  # Net asing sesi itu, papan reguler + negosiasi: nilai beli asing − jual asing (Rp)
+    net_nego: int  # Net Foreign Investor papan negosiasi sesi itu (Rp)
+    net_regular: int  # Net Foreign Investor papan reguler sesi itu (Rp)
+    net_value: int  # Net Foreign Investor sesi itu, papan reguler + negosiasi: nilai beli − jual Foreign Investor (Rp)
 
 class MarketFlowDataForeignToday(TypedDict, total=False):
     date: str  # Tanggal sesi yang diminta (YYYY-MM-DD)
-    net_nego: int  # Net asing papan negosiasi sesi itu (Rp)
-    net_regular: int  # Net asing papan reguler sesi itu (Rp)
-    net_value: int  # Net asing sesi itu, papan reguler + negosiasi: nilai beli asing − jual asing (Rp)
+    net_nego: int  # Net Foreign Investor papan negosiasi sesi itu (Rp)
+    net_regular: int  # Net Foreign Investor papan reguler sesi itu (Rp)
+    net_value: int  # Net Foreign Investor sesi itu, papan reguler + negosiasi: nilai beli − jual Foreign Investor (Rp)
 
 class MarketFlowDataTopAccumulationItem(TypedDict, total=False):
     change_pct: float  # Perubahan harga penutupan sesi terakhir rentang terhadap prev (%); tidak ada bila saham tanpa data harian sesi itu
     code: str  # Kode saham BEI (4 huruf), kecuali disebut lain
     name: str  # Nama emiten; string kosong bila tidak ada di daftar saham
     price: int  # Harga penutupan papan reguler pada sesi terakhir rentang (Rp); tidak ada bila saham tanpa data harian sesi itu
-    value: int  # Net beli asing kumulatif saham ini di seluruh rentang (Rp, positif)
+    value: int  # Net beli Foreign Investor kumulatif saham ini di seluruh rentang (Rp, positif)
 
 class MarketFlowDataTopDistributionItem(TypedDict, total=False):
     change_pct: float  # Perubahan harga penutupan sesi terakhir rentang terhadap prev (%); tidak ada bila saham tanpa data harian sesi itu
     code: str  # Kode saham BEI (4 huruf), kecuali disebut lain
     name: str  # Nama emiten; string kosong bila tidak ada di daftar saham
     price: int  # Harga penutupan papan reguler pada sesi terakhir rentang (Rp); tidak ada bila saham tanpa data harian sesi itu
-    value: int  # Net jual asing kumulatif saham ini di seluruh rentang, ditulis positif (Rp)
+    value: int  # Net jual Foreign Investor kumulatif saham ini di seluruh rentang, ditulis positif (Rp)
+
+class MarketFlowDataForeignInvestorToday(TypedDict, total=False):
+    date: str  # Tanggal sesi (YYYY-MM-DD)
+    net_nego: int  # Net Foreign Investor papan negosiasi (Rp)
+    net_regular: int  # Net Foreign Investor papan reguler (Rp)
+    net_value: int  # Net Foreign Investor sesi itu, RG + NG (Rp)
+
+class MarketFlowDataForeignInvestorHistoryItem(TypedDict, total=False):
+    date: str  # Tanggal sesi (YYYY-MM-DD)
+    net_nego: int  # Net Foreign Investor papan negosiasi (Rp)
+    net_regular: int  # Net Foreign Investor papan reguler (Rp)
+    net_value: int  # Net Foreign Investor sesi itu, RG + NG (Rp)
 
 class MarketActionData(TypedDict, total=False):
     bars: List[MarketActionDataBarsItem]  # Satu bar per interval sepanjang sesi, urut waktu
@@ -731,9 +754,12 @@ class StocksSymbolForeignFlowDataItem(TypedDict, total=False):
     close: int  # Harga penutupan sesi (Rp); dengan board=ALL diambil dari papan reguler, 0 bila hari itu hanya ada data NG
     cumulative_net: int  # Akumulasi foreign_net dari baris pertama rentang sampai tanggal ini (Rp)
     date: str  # Tanggal sesi bursa, WIB (YYYY-MM-DD)
-    foreign_buy: int  # Nilai beli investor asing (Rp)
-    foreign_net: int  # Nilai beli asing − jual asing (Rp); positif = net beli asing
-    foreign_sell: int  # Nilai jual investor asing (Rp)
+    foreign_buy: int  # Nilai beli Foreign Investor (Rp)
+    foreign_net: int  # Nilai beli − jual Foreign Investor (Rp); positif = net beli Foreign Investor
+    foreign_sell: int  # Nilai jual Foreign Investor (Rp)
+    foreign_investor_buy: int  # Nilai beli Foreign Investor (Rp); nama baru dari foreign_buy
+    foreign_investor_sell: int  # Nilai jual Foreign Investor (Rp); nama baru dari foreign_sell
+    foreign_investor_net: int  # Beli − jual Foreign Investor (Rp); nama baru dari foreign_net
 
 class StocksSymbolTechnicalData(TypedDict, total=False):
     as_of: str  # Tanggal sesi harian terakhir yang dipakai menghitung indikator (YYYY-MM-DD)
@@ -833,8 +859,10 @@ class StocksSymbolTradesSummaryData(TypedDict, total=False):
 class StocksSymbolTradesSummaryDataInvestors(TypedDict, total=False):
     domestic_buy: int  # Nilai beli investor domestik (Rp)
     domestic_sell: int  # Nilai jual investor domestik (Rp)
-    foreign_buy: int  # Nilai beli investor asing (Rp)
-    foreign_sell: int  # Nilai jual investor asing (Rp)
+    foreign_buy: int  # Nilai beli Foreign Investor (Rp)
+    foreign_sell: int  # Nilai jual Foreign Investor (Rp)
+    foreign_investor_buy: int  # Nilai beli Foreign Investor (Rp); nama baru dari foreign_buy
+    foreign_investor_sell: int  # Nilai jual Foreign Investor (Rp); nama baru dari foreign_sell
 
 class StocksSymbolTradesSummaryDataLevelsItem(TypedDict, total=False):
     buy_lots: int  # Lot transaksi HAKA di harga ini
@@ -934,7 +962,7 @@ class StocksSymbolBrokersSummaryData(TypedDict, total=False):
     phase: str  # Fase dari 3 net buyer vs 3 net seller teratas: AKUMULASI (net beli 3 teratas > 110% net jual 3 teratas), DISTRIBUSI (kebalikannya), selain itu NETRAL
     sellers: int  # Jumlah broker net jual yang dikembalikan di top_sell (setelah filter brokers dan top)
     to: str  # Akhir rentang data, WIB (YYYY-MM-DD, inklusif)
-    top_buy: List[StocksSymbolBrokersSummaryDataTopBuyItem]  # Broker net beli (net_value > 0), urut net_value terbesar; hanya ada bila side ≠ sell. Bila investor=foreign/domestic, angka hanya transaksi nasabah asing/domestik broker itu
+    top_buy: List[StocksSymbolBrokersSummaryDataTopBuyItem]  # Broker net beli (net_value > 0), urut net_value terbesar; hanya ada bila side ≠ sell. Bila investor=foreign/domestic, angka hanya transaksi Foreign Investor/investor domestik broker itu
     top_sell: List[StocksSymbolBrokersSummaryDataTopSellItem]  # Broker net jual (net_value < 0), urut net_value paling negatif; hanya ada bila side ≠ buy
     total_value: int  # Total nilai transaksi saham di rentang (Rp, papan RG) = jumlah nilai beli semua broker, sesuai filter investor; tidak terpengaruh filter brokers
 
@@ -944,13 +972,14 @@ class StocksSymbolBrokersSummaryDataTopBuyItem(TypedDict, total=False):
     buy_freq: int  # Jumlah transaksi beli (kali)
     buy_lots: int  # Total lot dibeli broker ini di rentang
     buy_value: int  # Nilai beli broker ini di rentang (Rp, papan RG)
-    is_foreign: bool  # true bila broker tergolong broker asing (daftar broker asing PTB)
+    is_foreign: bool  # true bila broker tergolong Foreign Broker (daftar Foreign Broker PTB, dasar kepemilikan)
     net_lots: int  # Lot beli − lot jual broker ini di rentang (1 lot = 100 lembar)
     net_value: int  # Nilai beli − nilai jual broker ini di rentang (Rp, papan RG); positif = net beli
     sell_avg: float  # Harga rata-rata jual: nilai jual ÷ volume jual (Rp); 0 bila tidak ada jual
     sell_freq: int  # Jumlah transaksi jual (kali)
     sell_lots: int  # Total lot dijual broker ini di rentang
     sell_value: int  # Nilai jual broker ini di rentang (Rp, papan RG)
+    is_foreign_broker: bool  # true bila kode ada di daftar Foreign Broker (FOREIGN_BROKER); nama baru dari is_foreign
 
 class StocksSymbolBrokersSummaryDataTopSellItem(TypedDict, total=False):
     broker: str  # Kode anggota bursa (broker), 2 huruf
@@ -958,13 +987,14 @@ class StocksSymbolBrokersSummaryDataTopSellItem(TypedDict, total=False):
     buy_freq: int  # Jumlah transaksi beli (kali)
     buy_lots: int  # Total lot dibeli broker ini di rentang
     buy_value: int  # Nilai beli broker ini di rentang (Rp, papan RG)
-    is_foreign: bool  # true bila broker tergolong broker asing (daftar broker asing PTB)
+    is_foreign: bool  # true bila broker tergolong Foreign Broker (daftar Foreign Broker PTB, dasar kepemilikan)
     net_lots: int  # Lot beli − lot jual broker ini di rentang (1 lot = 100 lembar)
     net_value: int  # Nilai beli − nilai jual broker ini di rentang (Rp, papan RG); positif = net beli
     sell_avg: float  # Harga rata-rata jual: nilai jual ÷ volume jual (Rp); 0 bila tidak ada jual
     sell_freq: int  # Jumlah transaksi jual (kali)
     sell_lots: int  # Total lot dijual broker ini di rentang
     sell_value: int  # Nilai jual broker ini di rentang (Rp, papan RG)
+    is_foreign_broker: bool  # true bila kode ada di daftar Foreign Broker (FOREIGN_BROKER); nama baru dari is_foreign
 
 class StocksSymbolBrokersNetPositionDataItem(TypedDict, total=False):
     broker: str  # Kode anggota bursa (broker), 2 huruf
@@ -977,12 +1007,14 @@ class StocksSymbolBrokersNetPositionDataItem(TypedDict, total=False):
     sell_value: int  # Nilai jual broker pada tanggal itu (Rp)
 
 class StocksSymbolBrokersFlowData(TypedDict, total=False):
-    foreign_net: int  # Jumlah net_value semua broker asing di rentang (Rp, papan RG); positif = net beli
-    local_net: int  # Jumlah net_value semua broker non-asing di rentang (Rp, papan RG); positif = net beli
+    foreign_net: int  # Jumlah net_value semua Foreign Broker di rentang (Rp, papan RG); positif = net beli
+    local_net: int  # Jumlah net_value semua broker non-Foreign Broker di rentang (Rp, papan RG); positif = net beli
     phase: str  # Fase dari 3 net buyer vs 3 net seller teratas: AKUMULASI (net beli 3 teratas > 110% net jual 3 teratas), DISTRIBUSI (kebalikannya), selain itu NETRAL
     to: str  # Akhir rentang data, WIB (YYYY-MM-DD, inklusif)
     top_buy: List[StocksSymbolBrokersFlowDataTopBuyItem]  # Broker net beli teratas (maks `top`), urut net_value terbesar
     top_sell: List[StocksSymbolBrokersFlowDataTopSellItem]  # Broker net jual teratas (maks `top`), urut net_value paling negatif
+    foreign_broker_net: int  # Jumlah net_value semua Foreign Broker (Rp, papan RG); nama baru dari foreign_net
+    non_foreign_broker_net: int  # Jumlah net_value broker selain Foreign Broker (Rp, papan RG); nama baru dari local_net
 
 class StocksSymbolBrokersFlowDataTopBuyItem(TypedDict, total=False):
     broker: str  # Kode anggota bursa (broker), 2 huruf
@@ -990,13 +1022,14 @@ class StocksSymbolBrokersFlowDataTopBuyItem(TypedDict, total=False):
     buy_freq: int  # Jumlah transaksi beli (kali)
     buy_lots: int  # Total lot dibeli broker ini di rentang
     buy_value: int  # Nilai beli broker ini di rentang (Rp, papan RG)
-    is_foreign: bool  # true bila broker tergolong broker asing
+    is_foreign: bool  # true bila broker tergolong Foreign Broker
     net_lots: int  # Lot beli − lot jual broker ini di rentang (1 lot = 100 lembar)
     net_value: int  # Nilai beli − nilai jual broker ini di rentang (Rp, papan RG); positif = net beli
     sell_avg: float  # Harga rata-rata jual: nilai jual ÷ volume jual (Rp); 0 bila tidak ada jual
     sell_freq: int  # Jumlah transaksi jual (kali)
     sell_lots: int  # Total lot dijual broker ini di rentang
     sell_value: int  # Nilai jual broker ini di rentang (Rp, papan RG)
+    is_foreign_broker: bool  # true bila kode ada di daftar Foreign Broker (FOREIGN_BROKER); nama baru dari is_foreign
 
 class StocksSymbolBrokersFlowDataTopSellItem(TypedDict, total=False):
     broker: str  # Kode anggota bursa (broker), 2 huruf
@@ -1004,13 +1037,14 @@ class StocksSymbolBrokersFlowDataTopSellItem(TypedDict, total=False):
     buy_freq: int  # Jumlah transaksi beli (kali)
     buy_lots: int  # Total lot dibeli broker ini di rentang
     buy_value: int  # Nilai beli broker ini di rentang (Rp, papan RG)
-    is_foreign: bool  # true bila broker tergolong broker asing
+    is_foreign: bool  # true bila broker tergolong Foreign Broker
     net_lots: int  # Lot beli − lot jual broker ini di rentang (1 lot = 100 lembar)
     net_value: int  # Nilai beli − nilai jual broker ini di rentang (Rp, papan RG); positif = net beli
     sell_avg: float  # Harga rata-rata jual: nilai jual ÷ volume jual (Rp); 0 bila tidak ada jual
     sell_freq: int  # Jumlah transaksi jual (kali)
     sell_lots: int  # Total lot dijual broker ini di rentang
     sell_value: int  # Nilai jual broker ini di rentang (Rp, papan RG)
+    is_foreign_broker: bool  # true bila kode ada di daftar Foreign Broker (FOREIGN_BROKER); nama baru dari is_foreign
 
 class StocksSymbolBrokersInventoryDataItem(TypedDict, total=False):
     date: str  # Tanggal sesi bursa, WIB (YYYY-MM-DD); satu baris per hari bursa
@@ -1040,6 +1074,7 @@ class BrokersTopDataItemsItem(TypedDict, total=False):
     name: str  # Nama
     type: str  # all, foreign, atau domestic
     value: int  # Nilai transaksi (Rp)
+    is_foreign_broker: bool  # true bila kode ada di daftar Foreign Broker (FOREIGN_BROKER); nama baru dari is_foreign
 
 class BrokersCodeActivityDataItem(TypedDict, total=False):
     buy_avg: float  # Harga rata-rata beli: nilai beli ÷ volume beli (Rp); 0 bila tidak ada beli
@@ -1120,10 +1155,11 @@ class ScreenerBrokersDataResultsItem(TypedDict, total=False):
     bestBrokerLastValue: int  # Net hari terakhir broker teratas (Rp)
     bestBrokerAvgValue: float  # Net rata-rata broker teratas (Rp)
     bestBrokerRelativeValue: float  # Hari terakhir dibanding rata-rata, broker teratas
-    isBestBrokerForeign: bool  # Broker teratas adalah broker asing
+    isBestBrokerForeign: bool  # Broker teratas adalah Foreign Broker
     totalSumBuyValue: int  # Total beli semua broker (Rp)
     totalSumSellValue: int  # Total jual semua broker (Rp)
     totalDiffValue: int  # Total beli dikurangi jual (Rp)
+    isBestBrokerForeignBroker: bool  # Broker teratas ada di daftar Foreign Broker; nama baru dari isBestBrokerForeign
 
 class ScreenerBrokersDataResultsItemBrokersItem(TypedDict, total=False):
     brokerCode: str  # Kode broker
@@ -1606,9 +1642,9 @@ class MarketAPI:
         return self._t.request("GET", "/market/net-flow", params, if_none_match=if_none_match)
 
     def foreign_flow(self, *, from_: Optional[str] = None, to: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketForeignFlowData]:
-        """GET /market/foreign-flow — Aliran asing seluruh pasar
+        """GET /market/foreign-flow — Aliran Foreign Investor seluruh pasar
 
-        Net asing = beli asing − jual asing, papan reguler + nego (`meta.board` = ALL), dengan rincian `net_regular` dan `net_nego` (sama dengan menu stalker di web). Rentang maks 100 hari.
+        Net Foreign Investor = beli − jual Foreign Investor, papan reguler + nego (`meta.board` = ALL), dengan rincian `net_regular` dan `net_nego` (dasar Foreign Investor, tipe investor pada tiap transaksi; sama dengan mode Investor di menu Stalker web). Rentang maks 100 hari.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
@@ -1616,9 +1652,9 @@ class MarketAPI:
         return self._t.request("GET", "/market/foreign-flow", params, if_none_match=if_none_match)
 
     def foreign_flow_stocks(self, *, date: Optional[str] = None, side: Optional[Literal["all", "accumulation", "distribution"]] = None, order: Optional[Literal["asc", "desc"]] = None, board: Optional[Literal["RG", "NG", "ALL"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[MarketForeignFlowStocksDataItem]]:
-        """GET /market/foreign-flow/stocks — Net asing per saham (semua saham)
+        """GET /market/foreign-flow/stocks — Net Foreign Investor per saham (semua saham)
 
-        Default papan reguler (RG). `board=ALL` menjumlah RG + NG, sehingga total semua baris sama dengan net asing harian di web.
+        Default papan reguler (RG). `board=ALL` menjumlah RG + NG, sehingga total semua baris sama dengan net Foreign Investor harian di web.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
@@ -1631,9 +1667,9 @@ class MarketAPI:
         yield from self._t.paginate("/market/foreign-flow/stocks", params)
 
     def flow(self, *, date: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketFlowData]:
-        """GET /market/flow — Market Flow: net agresi & net asing hari ini
+        """GET /market/flow — Market Flow: net agresi & net Foreign Investor hari ini
 
-        Agresi dari IHSG flow sesi tersimpan (null bila belum ada); net asing RG + NG.
+        Agresi dari IHSG flow sesi tersimpan (null bila belum ada); net Foreign Investor RG + NG.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
@@ -1837,7 +1873,7 @@ class StocksAPI:
         yield from self._t.paginate(f"/stocks/{symbol}/corporate-actions", params)
 
     def foreign_flow(self, symbol: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, board: Optional[Literal["RG", "NG", "ALL"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolForeignFlowDataItem]]:
-        """GET /stocks/{symbol}/foreign-flow — Aliran asing satu saham
+        """GET /stocks/{symbol}/foreign-flow — Aliran Foreign Investor satu saham
 
         Default papan reguler (RG). `board=ALL` = RG + NG per tanggal (close dari RG).
 
@@ -1990,7 +2026,7 @@ class StocksAPI:
     def brokers_summary(self, symbol: str, *, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, from_: Optional[str] = None, to: Optional[str] = None, investor: Optional[Literal["all", "foreign", "domestic"]] = None, brokers: Optional[str] = None, side: Optional[Literal["both", "buy", "sell"]] = None, top: Optional[int] = None, board: Optional[Literal["RG"]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBrokersSummaryData]:
         """GET /stocks/{symbol}/brokers/summary — Broker summary
 
-        Hanya sesi yang sudah selesai (kode broker tidak dibuka saat sesi berjalan). Rentang maks 366 hari. Hanya papan reguler (RG), lihat `meta.board`.
+        Hanya sesi yang sudah selesai (kode broker tidak dibuka saat sesi berjalan). Rentang maks 366 hari. Hanya papan reguler (RG), lihat `meta.board`. Data broker suatu sesi tersedia setelah file akhir hari masuk (sekitar 17.00–17.45 WIB). Bila rentang mencakup hari yang belum tersedia, jawaban berakhir di sesi terakhir yang tersedia: `meta.as_of` = sesi terakhir yang dihitung, `meta.fallback_latest` = true bila hari bursa yang diminta belum tersedia.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
@@ -2013,9 +2049,9 @@ class StocksAPI:
         yield from self._t.paginate(f"/stocks/{symbol}/brokers/net-position", params)
 
     def brokers_flow(self, symbol: str, *, date: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, from_: Optional[str] = None, to: Optional[str] = None, top: Optional[int] = None, board: Optional[Literal["RG"]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBrokersFlowData]:
-        """GET /stocks/{symbol}/brokers/flow — Broker Flow: net per broker, fase, asing vs lokal
+        """GET /stocks/{symbol}/brokers/flow — Broker Flow: net per broker, fase, Foreign Broker vs broker lain
 
-        Hanya papan reguler (RG), lihat `meta.board`.
+        Hanya papan reguler (RG), lihat `meta.board`. Data broker suatu sesi tersedia setelah file akhir hari masuk (sekitar 17.00–17.45 WIB). Bila rentang mencakup hari yang belum tersedia, jawaban berakhir di sesi terakhir yang tersedia: `meta.as_of` = sesi terakhir yang dihitung, `meta.fallback_latest` = true bila hari bursa yang diminta belum tersedia.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
@@ -2080,9 +2116,9 @@ class BrokersAPI:
         self._t = transport
 
     def foreign(self, *, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[Any]]:
-        """GET /brokers/foreign — Daftar kode broker asing yang dipakai perhitungan PTB
+        """GET /brokers/foreign — Daftar kode Foreign Broker yang dipakai perhitungan PTB
 
-        Kode broker yang PTB hitung sebagai asing pada broker summary, net position, dan foreign flow (urut A–Z). Untuk nama dan jenis semua broker: `/reference/brokers?type=foreign`.
+        Daftar Foreign Broker: kode sekuritas yang dikendalikan pihak asing berdasarkan kepemilikan (config FOREIGN_BROKER, urut A–Z). Dipakai untuk `is_foreign_broker`, `/brokers/flow` (`foreign_broker_net`) dan `/brokers/top?type=foreign`. Bukan dasar foreign flow: `/market/foreign-flow` dan `/stocks/{symbol}/foreign-flow` memakai tipe investor (Foreign Investor). Untuk nama dan jenis semua broker: `/reference/brokers?type=foreign`.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
@@ -2566,9 +2602,9 @@ class AsyncMarketAPI:
         return await self._t.request("GET", "/market/net-flow", params, if_none_match=if_none_match)
 
     async def foreign_flow(self, *, from_: Optional[str] = None, to: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketForeignFlowData]:
-        """GET /market/foreign-flow — Aliran asing seluruh pasar
+        """GET /market/foreign-flow — Aliran Foreign Investor seluruh pasar
 
-        Net asing = beli asing − jual asing, papan reguler + nego (`meta.board` = ALL), dengan rincian `net_regular` dan `net_nego` (sama dengan menu stalker di web). Rentang maks 100 hari.
+        Net Foreign Investor = beli − jual Foreign Investor, papan reguler + nego (`meta.board` = ALL), dengan rincian `net_regular` dan `net_nego` (dasar Foreign Investor, tipe investor pada tiap transaksi; sama dengan mode Investor di menu Stalker web). Rentang maks 100 hari.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
@@ -2576,9 +2612,9 @@ class AsyncMarketAPI:
         return await self._t.request("GET", "/market/foreign-flow", params, if_none_match=if_none_match)
 
     async def foreign_flow_stocks(self, *, date: Optional[str] = None, side: Optional[Literal["all", "accumulation", "distribution"]] = None, order: Optional[Literal["asc", "desc"]] = None, board: Optional[Literal["RG", "NG", "ALL"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[MarketForeignFlowStocksDataItem]]:
-        """GET /market/foreign-flow/stocks — Net asing per saham (semua saham)
+        """GET /market/foreign-flow/stocks — Net Foreign Investor per saham (semua saham)
 
-        Default papan reguler (RG). `board=ALL` menjumlah RG + NG, sehingga total semua baris sama dengan net asing harian di web.
+        Default papan reguler (RG). `board=ALL` menjumlah RG + NG, sehingga total semua baris sama dengan net Foreign Investor harian di web.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
@@ -2592,9 +2628,9 @@ class AsyncMarketAPI:
             yield row
 
     async def flow(self, *, date: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketFlowData]:
-        """GET /market/flow — Market Flow: net agresi & net asing hari ini
+        """GET /market/flow — Market Flow: net agresi & net Foreign Investor hari ini
 
-        Agresi dari IHSG flow sesi tersimpan (null bila belum ada); net asing RG + NG.
+        Agresi dari IHSG flow sesi tersimpan (null bila belum ada); net Foreign Investor RG + NG.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
@@ -2804,7 +2840,7 @@ class AsyncStocksAPI:
             yield row
 
     async def foreign_flow(self, symbol: str, *, from_: Optional[str] = None, to: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, board: Optional[Literal["RG", "NG", "ALL"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolForeignFlowDataItem]]:
-        """GET /stocks/{symbol}/foreign-flow — Aliran asing satu saham
+        """GET /stocks/{symbol}/foreign-flow — Aliran Foreign Investor satu saham
 
         Default papan reguler (RG). `board=ALL` = RG + NG per tanggal (close dari RG).
 
@@ -2962,7 +2998,7 @@ class AsyncStocksAPI:
     async def brokers_summary(self, symbol: str, *, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, from_: Optional[str] = None, to: Optional[str] = None, investor: Optional[Literal["all", "foreign", "domestic"]] = None, brokers: Optional[str] = None, side: Optional[Literal["both", "buy", "sell"]] = None, top: Optional[int] = None, board: Optional[Literal["RG"]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBrokersSummaryData]:
         """GET /stocks/{symbol}/brokers/summary — Broker summary
 
-        Hanya sesi yang sudah selesai (kode broker tidak dibuka saat sesi berjalan). Rentang maks 366 hari. Hanya papan reguler (RG), lihat `meta.board`.
+        Hanya sesi yang sudah selesai (kode broker tidak dibuka saat sesi berjalan). Rentang maks 366 hari. Hanya papan reguler (RG), lihat `meta.board`. Data broker suatu sesi tersedia setelah file akhir hari masuk (sekitar 17.00–17.45 WIB). Bila rentang mencakup hari yang belum tersedia, jawaban berakhir di sesi terakhir yang tersedia: `meta.as_of` = sesi terakhir yang dihitung, `meta.fallback_latest` = true bila hari bursa yang diminta belum tersedia.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
@@ -2986,9 +3022,9 @@ class AsyncStocksAPI:
             yield row
 
     async def brokers_flow(self, symbol: str, *, date: Optional[str] = None, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, from_: Optional[str] = None, to: Optional[str] = None, top: Optional[int] = None, board: Optional[Literal["RG"]] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBrokersFlowData]:
-        """GET /stocks/{symbol}/brokers/flow — Broker Flow: net per broker, fase, asing vs lokal
+        """GET /stocks/{symbol}/brokers/flow — Broker Flow: net per broker, fase, Foreign Broker vs broker lain
 
-        Hanya papan reguler (RG), lihat `meta.board`.
+        Hanya papan reguler (RG), lihat `meta.board`. Data broker suatu sesi tersedia setelah file akhir hari masuk (sekitar 17.00–17.45 WIB). Bila rentang mencakup hari yang belum tersedia, jawaban berakhir di sesi terakhir yang tersedia: `meta.as_of` = sesi terakhir yang dihitung, `meta.fallback_latest` = true bila hari bursa yang diminta belum tersedia.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
@@ -3054,9 +3090,9 @@ class AsyncBrokersAPI:
         self._t = transport
 
     async def foreign(self, *, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[Any]]:
-        """GET /brokers/foreign — Daftar kode broker asing yang dipakai perhitungan PTB
+        """GET /brokers/foreign — Daftar kode Foreign Broker yang dipakai perhitungan PTB
 
-        Kode broker yang PTB hitung sebagai asing pada broker summary, net position, dan foreign flow (urut A–Z). Untuk nama dan jenis semua broker: `/reference/brokers?type=foreign`.
+        Daftar Foreign Broker: kode sekuritas yang dikendalikan pihak asing berdasarkan kepemilikan (config FOREIGN_BROKER, urut A–Z). Dipakai untuk `is_foreign_broker`, `/brokers/flow` (`foreign_broker_net`) dan `/brokers/top?type=foreign`. Bukan dasar foreign flow: `/market/foreign-flow` dan `/stocks/{symbol}/foreign-flow` memakai tipe investor (Foreign Investor). Untuk nama dan jenis semua broker: `/reference/brokers?type=foreign`.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
