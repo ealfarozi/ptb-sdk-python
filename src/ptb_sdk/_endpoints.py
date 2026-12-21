@@ -1597,9 +1597,9 @@ class MarketAPI:
     def eod(self, *, date: Optional[str] = None, board: Optional[Literal["RG", "NG", "TN"]] = None, symbols: Optional[str] = None, sector: Optional[str] = None, sort: Optional[Literal["code", "value", "volume", "freq", "change_pct"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[MarketEodDataItem]]:
         """GET /market/eod — OHLCV seluruh saham satu tanggal
 
-        Satu halaman memuat ±1.000 saham, jadi seluruh pasar = 1 kredit.
+        Satu halaman memuat ±1.000 saham, jadi seluruh pasar = 10 kredit.
 
-        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        **Kredit:** 10 kredit per halaman (maks 1.000 baris; satu halaman memuat seluruh pasar)
         """
         params: Dict[str, Any] = {"date": date, "board": board, "symbols": symbols, "sector": sector, "sort": sort, "order": order, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", "/market/eod", params, if_none_match=if_none_match)
@@ -1644,7 +1644,7 @@ class MarketAPI:
     def foreign_flow(self, *, from_: Optional[str] = None, to: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketForeignFlowData]:
         """GET /market/foreign-flow — Aliran Foreign Investor seluruh pasar
 
-        Net Foreign Investor = beli − jual Foreign Investor, papan reguler + nego (`meta.board` = ALL), dengan rincian `net_regular` dan `net_nego` (dasar Foreign Investor, tipe investor pada tiap transaksi; sama dengan mode Investor di menu Stalker web). Rentang maks 100 hari.
+        Net Foreign Investor = beli − jual Foreign Investor, papan reguler + nego (`meta.board` = ALL), dengan rincian `net_regular` dan `net_nego` (dasar Foreign Investor, tipe investor pada tiap transaksi; sama dengan mode Investor di menu Stalker web). Rentang maks 100 hari. Data akhir hari suatu sesi masuk setelah bursa tutup; bila hari bursa yang diminta belum tersedia, `meta.as_of` = sesi terakhir yang dihitung dan `meta.fallback_latest` = true (hari itu tidak diisi angka sesi lain).
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
@@ -1922,7 +1922,7 @@ class StocksAPI:
     def orderflow(self, symbol: str, *, date: Optional[str] = None, before_seq: Optional[int] = None, tf: Optional[Literal["1s", "5s", "10s", "30s", "1m", "3m", "5m", "15m", "30m", "1H", "1D"]] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, include: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolOrderflowDataItem]]:
         """GET /stocks/{symbol}/orderflow — Bar order flow: delta, CVD, VWAP, POC, footprint
 
-        **Kredit:** Sesi hari ini: 5 kredit per hit. Satu hit memakai maksimal 1.000 trade (default 1.000 trade terakhir); trade lebih lama diambil lewat before_seq = meta.live_window.next_before_seq, 5 kredit per halaman. Hit ulang tetap ditagih penuh walau trade-nya sama. Sesi selesai: 1 kredit per halaman
+        **Kredit:** Sesi hari ini: 5 kredit per hit. Satu hit memakai maksimal 1.000 trade (default 1.000 trade terakhir); trade lebih lama diambil lewat before_seq = meta.live_window.next_before_seq, 5 kredit per halaman. Hit ulang tetap ditagih penuh walau trade-nya sama. Sesi selesai: 4 kredit per halaman (maks 1.000 baris)
         """
         params: Dict[str, Any] = {"date": date, "before_seq": before_seq, "tf": tf, "from_time": from_time, "to_time": to_time, "include": include, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/orderflow", params, if_none_match=if_none_match)
@@ -1937,7 +1937,7 @@ class StocksAPI:
 
         Selama sesi berjalan, kode broker disembunyikan.
 
-        **Kredit:** Sesi hari ini: 5 kredit per hit. Satu hit memakai maksimal 1.000 trade (default 1.000 trade terakhir); trade lebih lama diambil lewat before_seq = meta.live_window.next_before_seq, 5 kredit per halaman. Hit ulang tetap ditagih penuh walau trade-nya sama. Sesi selesai: 1 kredit per halaman
+        **Kredit:** Sesi hari ini: 5 kredit per hit. Satu hit memakai maksimal 1.000 trade (default 1.000 trade terakhir); trade lebih lama diambil lewat before_seq = meta.live_window.next_before_seq, 5 kredit per halaman. Hit ulang tetap ditagih penuh walau trade-nya sama. Sesi selesai: 4 kredit per halaman (maks 1.000 baris)
         """
         params: Dict[str, Any] = {"date": date, "before_seq": before_seq, "side": side, "from_time": from_time, "to_time": to_time, "min_value": min_value, "min_lots": min_lots, "price_from": price_from, "price_to": price_to, "broker": broker, "investor": investor, "sort": sort, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/trades", params, if_none_match=if_none_match)
@@ -1979,7 +1979,7 @@ class StocksAPI:
     def big_trades(self, symbol: str, *, date: Optional[str] = None, before_seq: Optional[int] = None, percentile: Optional[Literal["p80", "p90", "p95", "p99"]] = None, min_value: Optional[float] = None, side: Optional[Literal["all", "buy", "sell"]] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBigTradesData]:
         """GET /stocks/{symbol}/big-trades — Big Trade
 
-        **Kredit:** Sesi hari ini: 5 kredit per hit. Satu hit memakai maksimal 1.000 trade (default 1.000 trade terakhir); trade lebih lama diambil lewat before_seq = meta.live_window.next_before_seq, 5 kredit per halaman. Hit ulang tetap ditagih penuh walau trade-nya sama. Sesi selesai: 1 kredit per halaman
+        **Kredit:** Sesi hari ini: 5 kredit per hit. Satu hit memakai maksimal 1.000 trade (default 1.000 trade terakhir); trade lebih lama diambil lewat before_seq = meta.live_window.next_before_seq, 5 kredit per halaman. Hit ulang tetap ditagih penuh walau trade-nya sama. Sesi selesai: 4 kredit per halaman (maks 1.000 baris)
         """
         params: Dict[str, Any] = {"date": date, "before_seq": before_seq, "percentile": percentile, "min_value": min_value, "side": side, "from_time": from_time, "to_time": to_time, "limit": limit, "cursor": cursor, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/big-trades", params, if_none_match=if_none_match)
@@ -2028,7 +2028,7 @@ class StocksAPI:
 
         Hanya sesi yang sudah selesai (kode broker tidak dibuka saat sesi berjalan). Rentang maks 366 hari. Hanya papan reguler (RG), lihat `meta.board`. Data broker suatu sesi tersedia setelah file akhir hari masuk (sekitar 17.00–17.45 WIB). Bila rentang mencakup hari yang belum tersedia, jawaban berakhir di sesi terakhir yang tersedia: `meta.as_of` = sesi terakhir yang dihitung, `meta.fallback_latest` = true bila hari bursa yang diminta belum tersedia.
 
-        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        **Kredit:** 3 kredit per hit
         """
         params: Dict[str, Any] = {"period": period, "from": from_, "to": to, "investor": investor, "brokers": brokers, "side": side, "top": top, "board": board, "fields": fields}
         return self._t.request("GET", f"/stocks/{symbol}/brokers/summary", params, if_none_match=if_none_match)
@@ -2061,7 +2061,7 @@ class StocksAPI:
     def brokers_inventory(self, symbol: str, *, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, from_: Optional[str] = None, to: Optional[str] = None, mode: Optional[Literal["broker", "group"]] = None, top: Optional[int] = None, brokers: Optional[str] = None, board: Optional[Literal["RG"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolBrokersInventoryDataItem]]:
         """GET /stocks/{symbol}/brokers/inventory — Inventori kumulatif broker (Stalker Inventori)
 
-        Hanya papan reguler (RG), lihat `meta.board`.
+        Hanya papan reguler (RG), lihat `meta.board`. Data broker suatu sesi tersedia setelah file akhir hari masuk (sekitar 17.00–17.45 WIB). Bila rentang mencakup hari yang belum tersedia, jawaban berakhir di sesi terakhir yang tersedia: `meta.as_of` = sesi terakhir yang dihitung, `meta.fallback_latest` = true bila hari bursa yang diminta belum tersedia.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
@@ -2556,9 +2556,9 @@ class AsyncMarketAPI:
     async def eod(self, *, date: Optional[str] = None, board: Optional[Literal["RG", "NG", "TN"]] = None, symbols: Optional[str] = None, sector: Optional[str] = None, sort: Optional[Literal["code", "value", "volume", "freq", "change_pct"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[MarketEodDataItem]]:
         """GET /market/eod — OHLCV seluruh saham satu tanggal
 
-        Satu halaman memuat ±1.000 saham, jadi seluruh pasar = 1 kredit.
+        Satu halaman memuat ±1.000 saham, jadi seluruh pasar = 10 kredit.
 
-        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        **Kredit:** 10 kredit per halaman (maks 1.000 baris; satu halaman memuat seluruh pasar)
         """
         params: Dict[str, Any] = {"date": date, "board": board, "symbols": symbols, "sector": sector, "sort": sort, "order": order, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", "/market/eod", params, if_none_match=if_none_match)
@@ -2604,7 +2604,7 @@ class AsyncMarketAPI:
     async def foreign_flow(self, *, from_: Optional[str] = None, to: Optional[str] = None, fields: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketForeignFlowData]:
         """GET /market/foreign-flow — Aliran Foreign Investor seluruh pasar
 
-        Net Foreign Investor = beli − jual Foreign Investor, papan reguler + nego (`meta.board` = ALL), dengan rincian `net_regular` dan `net_nego` (dasar Foreign Investor, tipe investor pada tiap transaksi; sama dengan mode Investor di menu Stalker web). Rentang maks 100 hari.
+        Net Foreign Investor = beli − jual Foreign Investor, papan reguler + nego (`meta.board` = ALL), dengan rincian `net_regular` dan `net_nego` (dasar Foreign Investor, tipe investor pada tiap transaksi; sama dengan mode Investor di menu Stalker web). Rentang maks 100 hari. Data akhir hari suatu sesi masuk setelah bursa tutup; bila hari bursa yang diminta belum tersedia, `meta.as_of` = sesi terakhir yang dihitung dan `meta.fallback_latest` = true (hari itu tidak diisi angka sesi lain).
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
@@ -2890,7 +2890,7 @@ class AsyncStocksAPI:
     async def orderflow(self, symbol: str, *, date: Optional[str] = None, before_seq: Optional[int] = None, tf: Optional[Literal["1s", "5s", "10s", "30s", "1m", "3m", "5m", "15m", "30m", "1H", "1D"]] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, include: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolOrderflowDataItem]]:
         """GET /stocks/{symbol}/orderflow — Bar order flow: delta, CVD, VWAP, POC, footprint
 
-        **Kredit:** Sesi hari ini: 5 kredit per hit. Satu hit memakai maksimal 1.000 trade (default 1.000 trade terakhir); trade lebih lama diambil lewat before_seq = meta.live_window.next_before_seq, 5 kredit per halaman. Hit ulang tetap ditagih penuh walau trade-nya sama. Sesi selesai: 1 kredit per halaman
+        **Kredit:** Sesi hari ini: 5 kredit per hit. Satu hit memakai maksimal 1.000 trade (default 1.000 trade terakhir); trade lebih lama diambil lewat before_seq = meta.live_window.next_before_seq, 5 kredit per halaman. Hit ulang tetap ditagih penuh walau trade-nya sama. Sesi selesai: 4 kredit per halaman (maks 1.000 baris)
         """
         params: Dict[str, Any] = {"date": date, "before_seq": before_seq, "tf": tf, "from_time": from_time, "to_time": to_time, "include": include, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/orderflow", params, if_none_match=if_none_match)
@@ -2906,7 +2906,7 @@ class AsyncStocksAPI:
 
         Selama sesi berjalan, kode broker disembunyikan.
 
-        **Kredit:** Sesi hari ini: 5 kredit per hit. Satu hit memakai maksimal 1.000 trade (default 1.000 trade terakhir); trade lebih lama diambil lewat before_seq = meta.live_window.next_before_seq, 5 kredit per halaman. Hit ulang tetap ditagih penuh walau trade-nya sama. Sesi selesai: 1 kredit per halaman
+        **Kredit:** Sesi hari ini: 5 kredit per hit. Satu hit memakai maksimal 1.000 trade (default 1.000 trade terakhir); trade lebih lama diambil lewat before_seq = meta.live_window.next_before_seq, 5 kredit per halaman. Hit ulang tetap ditagih penuh walau trade-nya sama. Sesi selesai: 4 kredit per halaman (maks 1.000 baris)
         """
         params: Dict[str, Any] = {"date": date, "before_seq": before_seq, "side": side, "from_time": from_time, "to_time": to_time, "min_value": min_value, "min_lots": min_lots, "price_from": price_from, "price_to": price_to, "broker": broker, "investor": investor, "sort": sort, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/trades", params, if_none_match=if_none_match)
@@ -2950,7 +2950,7 @@ class AsyncStocksAPI:
     async def big_trades(self, symbol: str, *, date: Optional[str] = None, before_seq: Optional[int] = None, percentile: Optional[Literal["p80", "p90", "p95", "p99"]] = None, min_value: Optional[float] = None, side: Optional[Literal["all", "buy", "sell"]] = None, from_time: Optional[str] = None, to_time: Optional[str] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[StocksSymbolBigTradesData]:
         """GET /stocks/{symbol}/big-trades — Big Trade
 
-        **Kredit:** Sesi hari ini: 5 kredit per hit. Satu hit memakai maksimal 1.000 trade (default 1.000 trade terakhir); trade lebih lama diambil lewat before_seq = meta.live_window.next_before_seq, 5 kredit per halaman. Hit ulang tetap ditagih penuh walau trade-nya sama. Sesi selesai: 1 kredit per halaman
+        **Kredit:** Sesi hari ini: 5 kredit per hit. Satu hit memakai maksimal 1.000 trade (default 1.000 trade terakhir); trade lebih lama diambil lewat before_seq = meta.live_window.next_before_seq, 5 kredit per halaman. Hit ulang tetap ditagih penuh walau trade-nya sama. Sesi selesai: 4 kredit per halaman (maks 1.000 baris)
         """
         params: Dict[str, Any] = {"date": date, "before_seq": before_seq, "percentile": percentile, "min_value": min_value, "side": side, "from_time": from_time, "to_time": to_time, "limit": limit, "cursor": cursor, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/big-trades", params, if_none_match=if_none_match)
@@ -3000,7 +3000,7 @@ class AsyncStocksAPI:
 
         Hanya sesi yang sudah selesai (kode broker tidak dibuka saat sesi berjalan). Rentang maks 366 hari. Hanya papan reguler (RG), lihat `meta.board`. Data broker suatu sesi tersedia setelah file akhir hari masuk (sekitar 17.00–17.45 WIB). Bila rentang mencakup hari yang belum tersedia, jawaban berakhir di sesi terakhir yang tersedia: `meta.as_of` = sesi terakhir yang dihitung, `meta.fallback_latest` = true bila hari bursa yang diminta belum tersedia.
 
-        **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
+        **Kredit:** 3 kredit per hit
         """
         params: Dict[str, Any] = {"period": period, "from": from_, "to": to, "investor": investor, "brokers": brokers, "side": side, "top": top, "board": board, "fields": fields}
         return await self._t.request("GET", f"/stocks/{symbol}/brokers/summary", params, if_none_match=if_none_match)
@@ -3034,7 +3034,7 @@ class AsyncStocksAPI:
     async def brokers_inventory(self, symbol: str, *, period: Optional[Literal["1d", "5d", "1m", "3m", "6m", "ytd", "1y"]] = None, from_: Optional[str] = None, to: Optional[str] = None, mode: Optional[Literal["broker", "group"]] = None, top: Optional[int] = None, brokers: Optional[str] = None, board: Optional[Literal["RG"]] = None, limit: Optional[int] = None, fields: Optional[str] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[List[StocksSymbolBrokersInventoryDataItem]]:
         """GET /stocks/{symbol}/brokers/inventory — Inventori kumulatif broker (Stalker Inventori)
 
-        Hanya papan reguler (RG), lihat `meta.board`.
+        Hanya papan reguler (RG), lihat `meta.board`. Data broker suatu sesi tersedia setelah file akhir hari masuk (sekitar 17.00–17.45 WIB). Bila rentang mencakup hari yang belum tersedia, jawaban berakhir di sesi terakhir yang tersedia: `meta.as_of` = sesi terakhir yang dihitung, `meta.fallback_latest` = true bila hari bursa yang diminta belum tersedia.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
