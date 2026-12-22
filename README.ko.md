@@ -77,6 +77,8 @@ Journal 경로에는 `/`를 넣을 수 있으며(예: `theses/<id>`, `daily/2026
 
 목록 엔드포인트는 페이지당 최대 1,000행을 반환합니다. `*_iter` method는 같은 필터로 `meta.next_cursor`를 끝까지 따라갑니다. 비용은 페이지당 1 크레딧이며, 오늘 세션의 체결 데이터(`trades`, `trades/summary`, `orderflow`, `big-trades`, `volume-profile`, `auction`, `flow-summary`, `pressure`)는 예외입니다: hit당 5 크레딧이며, 한 hit는 최대 1,000건의 체결을 사용합니다(기본값은 최근 1,000건, 또는 `from_time`/`to_time` 안의 최근 체결). 더 오래된 체결은 `before_seq` = `r.next_before_seq`로 가져오며 페이지당 5 크레딧입니다. 같은 체결이라도 다시 hit하면 전액 청구됩니다. 이 페이지는 `next_cursor`를 쓰지 않으므로 iterator가 따라가지 않습니다.
 
+기타 요금: 종료된 세션의 trades, Order Flow, Big Trade는 페이지당 4 크레딧, `/market/eod`는 페이지당 10 크레딧, `/stocks/{symbol}/brokers/summary`는 호출당 3 크레딧입니다. 304 응답도 일반 응답과 동일하게 과금됩니다. WebSocket: `trades`/`orderflow`/`bigtrades`/`bookevents`는 초당 5 크레딧, `orderbook`은 초당 1 크레딧, `quote`/`index`/`picks`는 분당 1 크레딧, `heatmap`/`market`은 분당 5 크레딧입니다. 구독 중에는 데이터가 없는 1분마다 채널·종목별로 최소 1 크레딧이 과금되며, 구독이 없는 연결은 15분 후 종료됩니다(`idle_timeout`). 전체 요금표와 크레딧 플랜: https://developers.papertobillion.com/docs/pricing
+
 `ptb.live_windows`는 오늘 세션을 1,000건 단위로 과거 방향으로 순회하며 `before_seq`를 자동으로 채웁니다. **페이지당 5 크레딧**이므로 `max_pages`는 필수입니다(1 미만은 1). `has_older`가 false, `next_before_seq`가 null, 상한 도달, 또는 `live_window`가 없는 응답(종료된 세션: 응답 1개)에서 멈춥니다.
 
 ```python
@@ -97,7 +99,7 @@ for t in ptb.stocks.trades_iter("BBCA", date="2026-11-26", fields="time,price,lo
 
 - `r.billing`: `credits_charged`, `balance_after`, `free`, `rule`, 그리고 헤더 `header_charged`/`header_remaining`.
 - `r.rate_limit`: `limit`, `remaining`, `reset`.
-- `if_none_match=r.etag`를 보내세요. 데이터가 바뀌지 않았다면 서버가 304로 응답합니다: `r.not_modified`는 `True`, `r.data`는 `None`이며 크레딧은 차감되지 않습니다.
+- `if_none_match=r.etag`를 보내세요. 데이터가 바뀌지 않았다면 서버가 304로 응답합니다: `r.not_modified`는 `True`, `r.data`는 `None`이며 크레딧은 일반 응답과 동일하게 차감됩니다(304는 대역폭만 절약합니다).
 
 ### 재시도와 멱등성
 

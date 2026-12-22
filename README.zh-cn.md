@@ -77,6 +77,8 @@ Journal 路径可以包含 `/`（例如 `theses/<id>`、`daily/2026-12-16`），
 
 列表端点每页最多返回 1,000 行。`*_iter` method 以相同筛选条件跟随 `meta.next_cursor` 直到取完。每页收费 1 积分，但今日交易时段的成交数据除外（`trades`、`trades/summary`、`orderflow`、`big-trades`、`volume-profile`、`auction`、`flow-summary`、`pressure`）：每次 hit 收取 5 积分，每次最多使用 1,000 笔成交（默认为最新 1,000 笔，或 `from_time`/`to_time` 内的最新成交）。更早的成交用 `before_seq` = `r.next_before_seq` 获取，每页 5 积分。重复 hit 即使成交相同也全额收费。这种分页不使用 `next_cursor`，iterator 不会跟随。
 
+其他费率：已结束交易时段的 trades、Order Flow 与 Big Trade 每页 4 积分；`/market/eod` 每页 10 积分；`/stocks/{symbol}/brokers/summary` 每次 3 积分。304 响应与完整响应同样计费。WebSocket：`trades`/`orderflow`/`bigtrades`/`bookevents` 每秒 5 积分，`orderbook` 每秒 1 积分，`quote`/`index`/`picks` 每分钟 1 积分，`heatmap`/`market` 每分钟 5 积分；订阅期间，每个没有数据的完整分钟仍按每个频道每只股票至少 1 积分计费；没有订阅的连接会在 15 分钟后关闭（`idle_timeout`）。完整费率与积分套餐：https://developers.papertobillion.com/docs/pricing
+
 `ptb.live_windows` 按每 1,000 笔成交的窗口向前回溯今日时段，并自动填入 `before_seq`。**每页 5 积分**，因此必须设置 `max_pages`（小于 1 视为 1）。当 `has_older` 为 false、`next_before_seq` 为 null、达到上限，或响应没有 `live_window`（已结束时段：只返回一个响应）时停止。
 
 ```python
@@ -97,7 +99,7 @@ for t in ptb.stocks.trades_iter("BBCA", date="2026-11-26", fields="time,price,lo
 
 - `r.billing`：`credits_charged`、`balance_after`、`free`、`rule`，以及 header `header_charged`/`header_remaining`。
 - `r.rate_limit`：`limit`、`remaining`、`reset`。
-- 发送 `if_none_match=r.etag`。如果数据没有变化，服务器返回 304：`r.not_modified` 为 `True`，`r.data` 为 `None`，且不扣任何积分。
+- 发送 `if_none_match=r.etag`。如果数据没有变化，服务器返回 304：`r.not_modified` 为 `True`，`r.data` 为 `None`，积分照常扣除，与完整响应相同（304 只节省带宽）。
 
 ### 重试与幂等性
 

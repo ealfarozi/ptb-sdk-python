@@ -77,6 +77,8 @@ A journal path may contain `/` (e.g. `theses/<id>`, `daily/2026-12-16`) and is s
 
 List endpoints return at most 1,000 rows per page. The `*_iter` methods follow `meta.next_cursor` until exhausted, with the same filters. The cost is 1 credit per page, except for today's session trade data (`trades`, `trades/summary`, `orderflow`, `big-trades`, `volume-profile`, `auction`, `flow-summary`, `pressure`): 5 credits per hit. One hit uses at most 1,000 trades (default the latest 1,000, or the latest inside `from_time`/`to_time`). Fetch older trades with `before_seq` = `r.next_before_seq` (`meta.live_window.next_before_seq`), 5 credits per page. Repeat hits are charged in full even for the same trades. These pages do not use `next_cursor`, so the iterators do not follow them.
 
+Other rates: trades, Order Flow, and Big Trade of a finished session cost 4 credits per page; `/market/eod` 10 credits per page; `/stocks/{symbol}/brokers/summary` 3 credits per hit. A 304 response is billed like a full response. WebSocket: `trades`/`orderflow`/`bigtrades`/`bookevents` 5 credits per second, `orderbook` 1 credit per second, `quote`/`index`/`picks` 1 credit per minute, `heatmap`/`market` 5 credits per minute; while subscribed, every full minute without data still costs at least 1 credit per channel per symbol, and a connection with no subscriptions is closed after 15 minutes (`idle_timeout`). Full rate list and credit plans: https://developers.papertobillion.com/docs/pricing
+
 `ptb.live_windows` walks today's session backwards one 1,000-trade window at a time and fills `before_seq` for you. **Each page costs 5 Kredit**, so `max_pages` is required (below 1 means 1). It stops when `has_older` is false, `next_before_seq` is null, the cap is reached, or the response has no `live_window` (finished session: one response only).
 
 ```python
@@ -97,7 +99,7 @@ For manual paging, send `cursor=r.next_cursor`. `r.has_more` is `True` only when
 
 - `r.billing`: `credits_charged`, `balance_after`, `free`, `rule`, plus the headers `header_charged`/`header_remaining`.
 - `r.rate_limit`: `limit`, `remaining`, `reset`.
-- Send `if_none_match=r.etag`. If the data has not changed, the server replies 304: `r.not_modified` is `True`, `r.data` is `None`, and no credits are charged.
+- Send `if_none_match=r.etag`. If the data has not changed, the server replies 304: `r.not_modified` is `True`, `r.data` is `None`, and it is billed like a full response (304 saves bandwidth, not credits).
 
 ### Retry and idempotency
 

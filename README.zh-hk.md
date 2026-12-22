@@ -77,6 +77,8 @@ Journal 路徑可以包含 `/`（例如 `theses/<id>`、`daily/2026-12-16`），
 
 列表端點每頁最多回傳 1,000 行。`*_iter` method 會以相同篩選條件跟隨 `meta.next_cursor` 直至取完。每頁收費 1 積分，但今日交易時段的成交數據除外（`trades`、`trades/summary`、`orderflow`、`big-trades`、`volume-profile`、`auction`、`flow-summary`、`pressure`）：每次 hit 收取 5 積分，每次最多使用 1,000 筆成交（預設為最新 1,000 筆，或 `from_time`/`to_time` 內的最新成交）。更早的成交以 `before_seq` = `r.next_before_seq` 取得，每頁 5 積分。重複 hit 即使成交相同亦全額收費。此分頁不使用 `next_cursor`，iterator 不會跟隨。
 
+其他收費：已結束交易時段的 trades、Order Flow 及 Big Trade 每頁 4 積分；`/market/eod` 每頁 10 積分；`/stocks/{symbol}/brokers/summary` 每次 3 積分。304 回應與完整回應同樣收費。WebSocket：`trades`/`orderflow`/`bigtrades`/`bookevents` 每秒 5 積分，`orderbook` 每秒 1 積分，`quote`/`index`/`picks` 每分鐘 1 積分，`heatmap`/`market` 每分鐘 5 積分；訂閱期間，每個沒有數據的完整分鐘仍按每個頻道每隻股票最少 1 積分收費；沒有訂閱的連線會在 15 分鐘後關閉（`idle_timeout`）。完整收費表及積分套餐：https://developers.papertobillion.com/docs/pricing
+
 `ptb.live_windows` 按每 1,000 筆成交的窗口向前回溯今日時段，並自動填入 `before_seq`。**每頁 5 積分**，因此必須設定 `max_pages`（小於 1 視為 1）。當 `has_older` 為 false、`next_before_seq` 為 null、達到上限，或回應沒有 `live_window`（已結束時段：只返回一個回應）時停止。
 
 ```python
@@ -97,7 +99,7 @@ for t in ptb.stocks.trades_iter("BBCA", date="2026-11-26", fields="time,price,lo
 
 - `r.billing`：`credits_charged`、`balance_after`、`free`、`rule`，以及 header `header_charged`/`header_remaining`。
 - `r.rate_limit`：`limit`、`remaining`、`reset`。
-- 傳送 `if_none_match=r.etag`。若數據未有變更，伺服器回覆 304：`r.not_modified` 為 `True`，`r.data` 為 `None`，且不扣任何積分。
+- 傳送 `if_none_match=r.etag`。若數據未有變更，伺服器回覆 304：`r.not_modified` 為 `True`，`r.data` 為 `None`，積分照常扣除，與完整回應相同（304 只節省頻寬）。
 
 ### 重試及冪等性
 
