@@ -39,7 +39,7 @@ class RateLimit:
 class Response(Generic[T]):
     """A decoded API response.
 
-    ``data`` is ``None`` when ``not_modified`` is true (HTTP 304, 0 Kredit).
+    ``data`` is ``None`` when ``not_modified`` is true (HTTP 304, billed like a full response).
     """
 
     data: Optional[T]
