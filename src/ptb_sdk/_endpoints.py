@@ -907,7 +907,7 @@ class StocksSymbolTradesDataItem(TypedDict, total=False):
     seq: int  # Nomor urut transaksi dalam sesi (1 = transaksi pertama), tetap sama walau difilter
     seller: str  # Kode broker penjual; hanya sesi selesai (tidak dikirim untuk sesi hari ini)
     seller_type: str  # Jenis investor penjual: foreign (Foreign Investor), domestic (investor domestik), string kosong bila tidak diketahui; hanya sesi selesai
-    side: str  # Sisi agresor: buy (HAKA, pembeli menyambar offer), sell (HAKI, penjual menyambar bid), auction (transaksi di luar sesi reguler/lelang), unknown
+    side: str  # Sisi agresor: buy (HAKA, pembeli menyambar offer), sell (HAKI, penjual menyambar bid), auction (lelang pra-pembukaan/pra-penutupan), unknown (agresor tidak diketahui)
     time: str  # Jam transaksi dari bursa (presisi detik), ISO 8601 WIB
     value: int  # Nilai transaksi: harga × lembar (Rp)
 
@@ -975,14 +975,14 @@ class StocksSymbolBookEventsDataEventsItem(TypedDict, total=False):
     wall_lots: int  # Ukuran wall terbesar yang terlihat di harga itu selama kejadian (lot)
 
 class StocksSymbolVolumeProfileData(TypedDict, total=False):
-    hvn: List[int]  # High volume node: harga puncak volume lokal (rata-rata bergerak 3 harga, prominensi ≥10% puncak tertinggi) (Rp); kosong bila level < 5
+    hvn: List[int]  # High volume node: puncak kurva Gaussian volume (prominensi ≥10%) (Rp)
     levels: List[StocksSymbolVolumeProfileDataLevelsItem]  # Volume per harga transaksi, harga tertinggi dulu
-    lvn: List[Any]  # Low volume node: harga lembah volume lokal di antara puncak (aturan sama dengan hvn) (Rp); kosong bila tidak ada
-    poc: int  # Point of control: harga dengan lot terbanyak dalam rentang (Rp)
+    lvn: List[Any]  # Low volume node: lembah kurva Gaussian volume, di dalam maupun di luar value area (Rp); kosong bila tidak ada
+    poc: int  # Point of control: harga dengan lot terbanyak di dalam value area (Rp)
     total_lots: int  # Total lot dalam rentang
     trades: int  # Jumlah transaksi dalam rentang (kali)
-    vah: int  # Value area high: batas atas value area (Rp)
-    val: int  # Value area low: batas bawah value area (Rp)
+    vah: int  # Value area high: batas atas value area pada kurva Gaussian, sama dengan Volume Profile di web dan MCP (Rp)
+    val: int  # Value area low: batas bawah value area pada kurva Gaussian (Rp)
     value: int  # Total nilai transaksi dalam rentang (Rp)
     vwap: float  # VWAP rentang: total nilai ÷ total lembar (Rp, desimal)
 
@@ -993,15 +993,15 @@ class StocksSymbolVolumeProfileDataLevelsItem(TypedDict, total=False):
     sell_lots: int  # Lot HAKI di harga ini
 
 class StocksSymbolAuctionData(TypedDict, total=False):
-    matches: List[StocksSymbolAuctionDataMatchesItem]  # Ringkasan transaksi per fase lelang; fase tanpa transaksi tidak muncul
+    matches: List[StocksSymbolAuctionDataMatchesItem]  # Ringkasan transaksi per fase dan harga; fase tanpa transaksi tidak muncul
 
 class StocksSymbolAuctionDataMatchesItem(TypedDict, total=False):
-    lots: int  # Total lot di fase ini
-    phase: str  # Fase: pre_open (pra-pembukaan), close_auction (pra-penutupan), post (pasca-penutupan)
-    price: int  # Harga transaksi terakhir di fase ini (harga hasil lelang) (Rp)
-    time: str  # Jam transaksi pertama di fase ini, ISO 8601 WIB
-    trades: int  # Jumlah transaksi di fase ini (kali)
-    value: int  # Total nilai di fase ini (Rp)
+    lots: int  # Total lot di fase dan harga ini
+    phase: str  # Fase: pre_open (pra-pembukaan), close_auction (pra-penutupan), post (pasca-penutupan), unknown (jam reguler tanpa agresor)
+    price: int  # Harga transaksi (Rp)
+    time: str  # Jam transaksi pertama di fase dan harga ini, ISO 8601 WIB
+    trades: int  # Jumlah transaksi di fase dan harga ini (kali)
+    value: int  # Total nilai di fase dan harga ini (Rp)
 
 class StocksSymbolHeatmapDataItem(TypedDict, total=False):
     asks: List[StocksSymbolHeatmapDataItemAsksItem]  # Antrean jual pada kolom ini, harga terbaik dulu; maksimal 10 level harga terbaik (parameter depth)
