@@ -696,12 +696,12 @@ class StocksSymbolProfileData(TypedDict, total=False):
     sub_sector: str  # Sub-sektor IDX-IC; string kosong bila tidak tersedia
 
 class StocksSymbolQuoteData(TypedDict, total=False):
-    ara: int  # Batas auto reject atas hari ini (Rp) dari base_price: Watch Call 10%, reguler ≤Rp200 35%, ≤Rp5.000 25%, >Rp5.000 20%, dibulatkan turun ke fraksi harga; null untuk kode non-saham biasa
-    arb: int  # Batas auto reject bawah hari ini (Rp) dari base_price dengan persentase yang sama (Watch Call 10% dua arah), dibulatkan naik ke fraksi harga, minimal Rp1; null untuk kode non-saham biasa
+    ara: int  # Batas auto reject atas hari ini (Rp) dari base_price: Watch Call dan Akselerasi 10% (harga Rp1–10 naik maks Rp1), reguler ≤Rp200 35%, ≤Rp5.000 25%, >Rp5.000 20%, dibulatkan turun ke fraksi harga; null untuk kode non-saham biasa
+    arb: int  # Batas auto reject bawah hari ini (Rp) dari base_price: reguler 7% (harga Rp1–14 turun maks Rp1), Watch Call dan Akselerasi 10% (harga Rp1–10 turun maks Rp1), dibulatkan naik ke fraksi harga, minimal Rp1; null untuk kode non-saham biasa
     at_ara: bool  # true bila harga terakhir sudah ≥ ara (menyentuh batas atas); null untuk kode non-saham biasa
     at_arb: bool  # true bila harga terakhir sudah ≤ arb dan di bawah base_price (menyentuh batas bawah); null untuk kode non-saham biasa
     base_price: int  # Harga dasar hari ini dari data referensi bursa, fallback ke prev (Rp); null untuk kode non-saham biasa (waran/right)
-    board_type: str  # Papan untuk batas auto reject: regular atau watch_call (Papan Pemantauan Khusus); null untuk kode non-saham biasa
+    board_type: str  # Papan untuk batas auto reject: regular, watch_call (Papan Pemantauan Khusus), atau acceleration (Papan Akselerasi); null untuk kode non-saham biasa
     change: int  # Selisih harga terhadap prev (Rp)
     change_pct: float  # Perubahan harga terhadap prev (%)
     close: int  # Harga penutupan dari ringkasan harian papan reguler (Rp); saat sesi berjalan bisa sesaat berbeda dari last
