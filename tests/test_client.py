@@ -40,9 +40,9 @@ def test_env_key_and_bearer(monkeypatch):
         return ok({"last": 9850})
 
     c = PTB(base_url="https://api.test/v1", http_client=httpx.Client(transport=httpx.MockTransport(h)))
-    r = c.stocks.quote("BBCA", fields="last")
+    r = c.stocks.orderbook("BBCA", depth=5)
     assert seen["auth"] == "Bearer ptbk_test_env"
-    assert seen["url"] == "https://api.test/v1/stocks/BBCA/quote?fields=last"
+    assert seen["url"] == "https://api.test/v1/stocks/BBCA/orderbook?depth=5"
     assert r.data == {"last": 9850}
     assert r.billing.credits_charged == 1 and r.billing.header_remaining == 99 and r.billing.remaining == 99
     assert r.etag == '"abc"' and r.rate_limit.remaining == 149 and r.request_id == "req_1"
