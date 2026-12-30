@@ -191,6 +191,15 @@ def test_get_idempotency_key_stable_across_retries(monkeypatch):
     assert keys[-1] == "mine"
 
 
+def test_net_flow_range_sends_from_and_to():
+    def h(req):
+        assert dict(req.url.params) == {"from": "2026-12-01", "to": "2026-12-29"}
+        return httpx.Response(200, json={"data": {"sessions": 19, "missing_sessions": [], "rows": []}, "meta": {}})
+
+    r = make(h).market.net_flow(from_="2026-12-01", to="2026-12-29")
+    assert r.data["sessions"] == 19 and r.data["missing_sessions"] == []
+
+
 def test_304_not_modified():
     def h(req):
         assert req.headers["if-none-match"] == '"abc"'
