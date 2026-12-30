@@ -135,6 +135,7 @@ class MeEpisodesData(TypedDict, total=False):
     question: str  # Pertanyaan kuis
     choices: List[str]  # Pilihan jawaban
     note: str  # Catatan
+    choiceHelp: Dict[str, Any]  # Hanya mode red_flag: arti tiap pilihan jawaban
 
 class MeEpisodesDataBarsItem(TypedDict, total=False):
     date: str  # Tanggal sesi bursa, WIB (YYYY-MM-DD)
@@ -147,6 +148,8 @@ class MeEpisodesDataBarsItem(TypedDict, total=False):
     frequency: int  # Frekuensi transaksi hari itu
     foreignNet: int  # Net Foreign Investor hari itu (Rp)
     foreignInvestorNet: int  # Net Foreign Investor hari itu (Rp); nama baru dari foreignNet
+    valueRel: float  # Hanya mode blind (menggantikan value): nilai transaksi dibanding rata-rata bar yang ditampilkan
+    foreignNetPct: float  # Hanya mode blind (menggantikan foreignNet): net Foreign Investor dibanding nilai transaksi (%)
 
 class MeEpisodesIdRevealData(TypedDict, total=False):
     episodeId: str  # ID soal
@@ -158,6 +161,7 @@ class MeEpisodesIdRevealData(TypedDict, total=False):
     alreadyRevealed: bool  # true bila soal ini sudah pernah dijawab
     result: MeEpisodesIdRevealDataResult  # Penilaian jawaban
     future: List[MeEpisodesIdRevealDataFutureItem]  # Bar setelah cutoff
+    pastActual: List[MeEpisodesIdRevealDataPastActualItem]  # Hanya mode blind: bar asli sebelum disamarkan
 
 class MeEpisodesIdRevealDataResult(TypedDict, total=False):
     outcome: str  # Arah sebenarnya: naik, turun, datar
@@ -167,6 +171,7 @@ class MeEpisodesIdRevealDataResult(TypedDict, total=False):
     outcomeCorrect: bool  # Jawaban sesuai hasil
     process: MeEpisodesIdRevealDataResultProcess  # Penilaian proses (apakah jawaban selaras dengan bukti di data)
     verdict: str  # Kesimpulan singkat
+    correctFlags: List[str]  # Hanya mode red_flag: semua red flag yang benar
 
 class MeEpisodesIdRevealDataResultProcess(TypedDict, total=False):
     score: float  # Skor proses 0–100
@@ -183,6 +188,18 @@ class MeEpisodesIdRevealDataResultProcessEvidence(TypedDict, total=False):
     foreignInvestorNet5: int  # Net Foreign Investor 5 sesi (Rp); nama baru dari foreignNet5
 
 class MeEpisodesIdRevealDataFutureItem(TypedDict, total=False):
+    date: str  # Tanggal sesi bursa, WIB (YYYY-MM-DD)
+    open: int  # Harga pembukaan (Rp)
+    high: int  # Harga tertinggi (Rp)
+    low: int  # Harga terendah (Rp)
+    close: int  # Harga penutupan; saat sesi berjalan = harga terakhir (Rp)
+    volume: int  # Volume transaksi (lembar)
+    value: int  # Nilai transaksi (Rp)
+    frequency: int  # Frekuensi transaksi hari itu
+    foreignNet: int  # Net Foreign Investor hari itu (Rp)
+    foreignInvestorNet: int  # Net Foreign Investor hari itu (Rp); nama baru dari foreignNet
+
+class MeEpisodesIdRevealDataPastActualItem(TypedDict, total=False):
     date: str  # Tanggal sesi bursa, WIB (YYYY-MM-DD)
     open: int  # Harga pembukaan (Rp)
     high: int  # Harga tertinggi (Rp)
@@ -384,6 +401,10 @@ class MarketNetFlowData(TypedDict, total=False):
     as_of: str  # Waktu data terakhir dihitung, ISO 8601 WIB
     phase: str  # Fase sesi saat data dibuat: open, break (istirahat), pre_open, closed
     rows: List[MarketNetFlowDataRowsItem]  # Satu baris per saham papan reguler yang bertransaksi hari itu
+    sessions: int  # Jumlah sesi yang dijumlah; hanya dengan from/to
+    first_session: str  # Sesi pertama yang dijumlah (YYYY-MM-DD); hanya dengan from/to
+    last_session: str  # Sesi terakhir yang dijumlah (YYYY-MM-DD); hanya dengan from/to
+    missing_sessions: List[str]  # Sesi selesai dalam rentang yang datanya belum siap sehingga belum ikut dijumlah (YYYY-MM-DD); kosong bila lengkap. Hanya dengan from/to
 
 class MarketNetFlowDataRowsItem(TypedDict, total=False):
     auction_value: int  # Nilai transaksi lelang pembukaan/penutupan tanpa agresor (Rp); HAKA + HAKI + lelang = nilai transaksi saham
@@ -397,6 +418,7 @@ class MarketNetFlowDataRowsItem(TypedDict, total=False):
     net_value: int  # buy_value − sell_value (Rp); positif = tekanan beli
     sell_value: int  # Nilai HAKI: penjual menyambar bid (Rp)
     symbol: str  # Kode saham BEI (4 huruf)
+    sessions_traded: int  # Jumlah sesi dalam rentang saat saham ini bertransaksi; hanya dengan from/to
 
 class MarketForeignFlowData(TypedDict, total=False):
     history: List[MarketForeignFlowDataHistoryItem]  # Net Foreign Investor seluruh pasar per sesi dalam rentang, terbaru dulu
@@ -1512,7 +1534,7 @@ class MeAPI:
     def create_episode(self, body: Dict[str, Any], *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[MeEpisodesData]:
         """POST /me/episodes — Ambil soal kuis chart (episode)
 
-        Fitur member milik pemilik key, dengan aturan akses yang sama seperti web dan MCP: akun yang Prime-nya berakhir dan tanpa token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. 1 kredit per hit; permintaan yang ditolak tidak dipotong. Tidak ada cara membaca atau mengubah data akun lain. Mode: chart_cut, breakout, red_flag, blind.
+        Fitur member milik pemilik key, dengan aturan akses yang sama seperti web dan MCP: akun yang Prime-nya berakhir dan tanpa token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. 1 kredit per hit; permintaan yang ditolak tidak dipotong. Tidak ada cara membaca atau mengubah data akun lain. Isi: `mode` (chart_cut, breakout, red_flag, blind), `difficulty` (easy 60 bar, medium 40 bar, hard 20 bar; red_flag minimal 25 bar), dan `symbol` (opsional; kosong = dipilih acak). Maksimal 60 soal per 24 jam. Rentang yang memuat stock split atau aksi korporasi pengubah harga dilewati.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
@@ -1522,7 +1544,7 @@ class MeAPI:
     def reveal_episode(self, id: str, body: Dict[str, Any], *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[MeEpisodesIdRevealData]:
         """POST /me/episodes/{id}/reveal — Jawab kuis chart dan lihat hasilnya
 
-        Fitur member milik pemilik key, dengan aturan akses yang sama seperti web dan MCP: akun yang Prime-nya berakhir dan tanpa token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. 1 kredit per hit; permintaan yang ditolak tidak dipotong. Tidak ada cara membaca atau mengubah data akun lain.
+        Fitur member milik pemilik key, dengan aturan akses yang sama seperti web dan MCP: akun yang Prime-nya berakhir dan tanpa token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. 1 kredit per hit; permintaan yang ditolak tidak dipotong. Tidak ada cara membaca atau mengubah data akun lain. Isi: `choice` (salah satu dari `choices` pada soal) dan `reason` (opsional, dipakai menilai proses). Satu soal hanya bisa dijawab sekali; panggilan berikutnya mengembalikan jawaban pertama.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
@@ -1697,12 +1719,14 @@ class MarketAPI:
         params: Dict[str, Any] = {"date": date, "window": window, "symbols": symbols, "sort": sort, "order": order, "limit": limit, "cursor": cursor}
         return self._t.request("GET", "/market/bubbles", params, if_none_match=if_none_match)
 
-    def net_flow(self, *, date: Optional[str] = None, symbols: Optional[str] = None, sort: Optional[Literal["net_value", "buy_value", "sell_value", "big_buy", "big_sell", "change_pct", "symbol"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketNetFlowData]:
+    def net_flow(self, *, date: Optional[str] = None, from_: Optional[str] = None, to: Optional[str] = None, symbols: Optional[str] = None, sort: Optional[Literal["net_value", "buy_value", "sell_value", "big_buy", "big_sell", "change_pct", "symbol"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketNetFlowData]:
         """GET /market/net-flow — HAKA/HAKI & Big Trade p99 seluruh saham
+
+        Tanpa tanggal = live hari ini; `date` = satu sesi selesai; `from`/`to` = akumulasi beberapa sesi per saham, tetap 1 Kredit per hit. Untuk rentang: `change_pct` dihitung dari close sebelum sesi pertama sampai harga terakhir, `big_buy`/`big_sell` dijumlah dari tiap sesi dengan p99 sesinya (jadi `big_trade_min_value` tidak dikirim), dan sesi yang datanya belum siap disebut di `missing_sessions`.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"date": date, "symbols": symbols, "sort": sort, "order": order, "limit": limit, "cursor": cursor}
+        params: Dict[str, Any] = {"date": date, "from": from_, "to": to, "symbols": symbols, "sort": sort, "order": order, "limit": limit, "cursor": cursor}
         return self._t.request("GET", "/market/net-flow", params, if_none_match=if_none_match)
 
     def foreign_flow(self, *, from_: Optional[str] = None, to: Optional[str] = None, limit: Optional[int] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketForeignFlowData]:
@@ -2475,7 +2499,7 @@ class AsyncMeAPI:
     async def create_episode(self, body: Dict[str, Any], *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[MeEpisodesData]:
         """POST /me/episodes — Ambil soal kuis chart (episode)
 
-        Fitur member milik pemilik key, dengan aturan akses yang sama seperti web dan MCP: akun yang Prime-nya berakhir dan tanpa token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. 1 kredit per hit; permintaan yang ditolak tidak dipotong. Tidak ada cara membaca atau mengubah data akun lain. Mode: chart_cut, breakout, red_flag, blind.
+        Fitur member milik pemilik key, dengan aturan akses yang sama seperti web dan MCP: akun yang Prime-nya berakhir dan tanpa token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. 1 kredit per hit; permintaan yang ditolak tidak dipotong. Tidak ada cara membaca atau mengubah data akun lain. Isi: `mode` (chart_cut, breakout, red_flag, blind), `difficulty` (easy 60 bar, medium 40 bar, hard 20 bar; red_flag minimal 25 bar), dan `symbol` (opsional; kosong = dipilih acak). Maksimal 60 soal per 24 jam. Rentang yang memuat stock split atau aksi korporasi pengubah harga dilewati.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
@@ -2485,7 +2509,7 @@ class AsyncMeAPI:
     async def reveal_episode(self, id: str, body: Dict[str, Any], *, if_none_match: Optional[str] = None, idempotency_key: Optional[str] = None) -> Response[MeEpisodesIdRevealData]:
         """POST /me/episodes/{id}/reveal — Jawab kuis chart dan lihat hasilnya
 
-        Fitur member milik pemilik key, dengan aturan akses yang sama seperti web dan MCP: akun yang Prime-nya berakhir dan tanpa token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. 1 kredit per hit; permintaan yang ditolak tidak dipotong. Tidak ada cara membaca atau mengubah data akun lain.
+        Fitur member milik pemilik key, dengan aturan akses yang sama seperti web dan MCP: akun yang Prime-nya berakhir dan tanpa token ditolak 403 sampai diperpanjang; Jurnal dan kuis hanya untuk Prime aktif dan staf. 1 kredit per hit; permintaan yang ditolak tidak dipotong. Tidak ada cara membaca atau mengubah data akun lain. Isi: `choice` (salah satu dari `choices` pada soal) dan `reason` (opsional, dipakai menilai proses). Satu soal hanya bisa dijawab sekali; panggilan berikutnya mengembalikan jawaban pertama.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
@@ -2663,12 +2687,14 @@ class AsyncMarketAPI:
         params: Dict[str, Any] = {"date": date, "window": window, "symbols": symbols, "sort": sort, "order": order, "limit": limit, "cursor": cursor}
         return await self._t.request("GET", "/market/bubbles", params, if_none_match=if_none_match)
 
-    async def net_flow(self, *, date: Optional[str] = None, symbols: Optional[str] = None, sort: Optional[Literal["net_value", "buy_value", "sell_value", "big_buy", "big_sell", "change_pct", "symbol"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketNetFlowData]:
+    async def net_flow(self, *, date: Optional[str] = None, from_: Optional[str] = None, to: Optional[str] = None, symbols: Optional[str] = None, sort: Optional[Literal["net_value", "buy_value", "sell_value", "big_buy", "big_sell", "change_pct", "symbol"]] = None, order: Optional[Literal["asc", "desc"]] = None, limit: Optional[int] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketNetFlowData]:
         """GET /market/net-flow — HAKA/HAKI & Big Trade p99 seluruh saham
+
+        Tanpa tanggal = live hari ini; `date` = satu sesi selesai; `from`/`to` = akumulasi beberapa sesi per saham, tetap 1 Kredit per hit. Untuk rentang: `change_pct` dihitung dari close sebelum sesi pertama sampai harga terakhir, `big_buy`/`big_sell` dijumlah dari tiap sesi dengan p99 sesinya (jadi `big_trade_min_value` tidak dikirim), dan sesi yang datanya belum siap disebut di `missing_sessions`.
 
         **Kredit:** 1 kredit per hit; untuk daftar: 1 kredit per halaman (maks 1.000 baris)
         """
-        params: Dict[str, Any] = {"date": date, "symbols": symbols, "sort": sort, "order": order, "limit": limit, "cursor": cursor}
+        params: Dict[str, Any] = {"date": date, "from": from_, "to": to, "symbols": symbols, "sort": sort, "order": order, "limit": limit, "cursor": cursor}
         return await self._t.request("GET", "/market/net-flow", params, if_none_match=if_none_match)
 
     async def foreign_flow(self, *, from_: Optional[str] = None, to: Optional[str] = None, limit: Optional[int] = None, cursor: Optional[str] = None, if_none_match: Optional[str] = None) -> Response[MarketForeignFlowData]:
